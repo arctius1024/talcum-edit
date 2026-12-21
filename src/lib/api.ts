@@ -142,3 +142,30 @@ export const writeDictionary = (root: string, words: string[]) =>
 
 /** Copies words added via the webview's "Learn Spelling" into the project; returns the new list if any were. */
 export const syncLearnedWords = () => invoke<string[] | null>("sync_learned_words");
+
+export interface ChapterPreview {
+  title: string;
+  words: number;
+  /** Start of the first line of text. */
+  excerpt: string;
+  /** A heading-only section (e.g. "## Arc 2"), imported as an empty chapter. */
+  divider: boolean;
+}
+
+export interface ImportPreview {
+  title: string;
+  chapters: ChapterPreview[];
+  /** Words in the source file; always equal to the words imported. */
+  sourceWords: number;
+  frontMatter: boolean;
+  skippedEmpty: number;
+  /** Obsidian `![[embeds]]`, whose attachments are not copied. */
+  embeds: number;
+}
+
+/** Describes what importing a markdown file would create; writes nothing. */
+export const previewImport = (source: string) => invoke<ImportPreview>("preview_import", { source });
+
+/** Creates a project in `target` (new or empty) from `source`; returns its root. The source is never modified. */
+export const importMarkdown = (source: string, target: string, title: string) =>
+  invoke<string>("import_markdown", { source, target, title });

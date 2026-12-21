@@ -7,6 +7,7 @@
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
+  import ImportDialog from "#lib/ImportDialog.svelte";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
   import * as api from "#lib/api.ts";
@@ -34,6 +35,9 @@
   let showGoals = $state(false);
   let showInspector = $state(false);
   let showSettings = $state(false);
+  /** A markdown file being imported, with its preview. */
+  let importing = $state<{ source: string; preview: api.ImportPreview } | null>(null);
+  let importBusy = $state(false);
   let spell = $state<api.SpellLanguages | null>(null);
   /** The open project's custom spellcheck dictionary. */
   let dictionary = $state<string[]>([]);
@@ -352,6 +356,35 @@
     if (typeof dir === "string") await loadProject(dir);
   }
 
+  async function chooseImport() {
+    const file = await open({
+      title: "Import a markdown manuscript",
+      filters: [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }],
+    });
+    if (typeof file !== "string") return;
+    try {
+      importing = { source: file, preview: await api.previewImport(file) };
+    } catch (e) {
+      await message(String(e), { title: "Could not import this file", kind: "error" });
+    }
+  }
+
+  async function runImport(title: string) {
+    if (!importing) return;
+    const target = await open({ directory: true, title: "Choose a new or empty folder for the project" });
+    if (typeof target !== "string") return;
+    importBusy = true;
+    try {
+      const projectRoot = await api.importMarkdown(importing.source, target, title);
+      importing = null;
+      await loadProject(projectRoot);
+    } catch (e) {
+      await message(String(e), { title: "Import failed", kind: "error" });
+    } finally {
+      importBusy = false;
+    }
+  }
+
   async function selectScene(id: string) {
     if (!root || id === activeId) return;
     await flush();
@@ -514,6 +547,9 @@
     if (e.key === "s") {
       e.preventDefault();
       flush();
+    } else if (e.shiftKey && e.key.toLowerCase() === "o") {
+      e.preventDefault();
+      chooseImport();
     } else if (e.key === "o") {
       e.preventDefault();
       chooseProject();
@@ -693,8 +729,21 @@
   <div class="welcome">
     <h1>Talcum</h1>
     <p>Choose a folder to open an existing project, or an empty folder to start a new one.</p>
-    <button onclick={chooseProject}>Open project folder…</button>
+    <div class="welcome-actions">
+      <button onclick={chooseProject}>Open project folder…</button>
+      <button onclick={chooseImport}>Import markdown file…</button>
+    </div>
   </div>
+{/if}
+
+{#if importing}
+  <ImportDialog
+    source={importing.source}
+    preview={importing.preview}
+    busy={importBusy}
+    onImport={runImport}
+    onCancel={() => (importing = null)}
+  />
 {/if}
 
 <style>
@@ -833,6 +882,11 @@
 
   .welcome p {
     color: var(--fg-muted);
+  }
+
+  .welcome-actions {
+    display: flex;
+    gap: 0.6rem;
   }
 
   .welcome button {

@@ -20,6 +20,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | Shortcut | Action |
 |---|---|
 | `Ctrl+O` | Open / create project folder |
+| `Ctrl+Shift+O` | Import a markdown manuscript (one chapter per `---`) into a new project |
 | `Ctrl+S` | Save now |
 | `Ctrl+\` | Toggle binder |
 | `Ctrl+Shift+T` | Toggle typewriter mode |

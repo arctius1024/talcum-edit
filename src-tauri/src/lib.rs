@@ -10,6 +10,7 @@
 //!   .talcum/         growing per-project data (writing history, dictionary)
 //! ```
 
+mod import;
 mod spell;
 mod watch;
 
@@ -448,6 +449,8 @@ pub fn run() {
             generate_id,
             trash_scene,
             stash_version,
+            import::preview_import,
+            import::import_markdown,
             watch::watch_project,
             read_history,
             record_words,

@@ -7,18 +7,22 @@
 //!   talcum.json      manifest: title, chapter/scene order, metadata
 //!   scenes/*.md      one markdown file per scene
 //!   .trash/          deleted scenes are moved here, never removed
+//!   .talcum/         growing per-project data (writing history)
 //! ```
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Display;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const MANIFEST_FILE: &str = "talcum.json";
 const SCENES_DIR: &str = "scenes";
 const TRASH_DIR: &str = ".trash";
+const META_DIR: &str = ".talcum";
+const HISTORY_FILE: &str = "history.json";
 
 type CmdResult<T> = Result<T, String>;
 
@@ -51,6 +55,12 @@ struct Manifest {
     title: String,
     #[serde(default)]
     word_goal: Option<u32>,
+    /// Words to write per calendar day.
+    #[serde(default)]
+    daily_goal: Option<u32>,
+    /// Words to write per app session.
+    #[serde(default)]
+    session_goal: Option<u32>,
     chapters: Vec<Chapter>,
 }
 
@@ -62,6 +72,36 @@ struct Project {
     /// Word count per scene file.
     word_counts: HashMap<String, usize>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct DayStats {
+    /// Net words written that day (negative if more was cut than added).
+    #[serde(default)]
+    words: i64,
+}
+
+/// Writing history, stored in `.talcum/history.json`.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct History {
+    version: u32,
+    /// Keyed by local date, `YYYY-MM-DD`.
+    #[serde(default)]
+    days: BTreeMap<String, DayStats>,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        History {
+            version: 1,
+            days: BTreeMap::new(),
+        }
+    }
+}
+
+/// Serialises read-modify-write cycles on history files across command threads.
+static HISTORY_LOCK: Mutex<()> = Mutex::new(());
 
 fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
@@ -132,6 +172,8 @@ fn open_project(root: String) -> CmdResult<Project> {
             version: 1,
             title,
             word_goal: None,
+            daily_goal: None,
+            session_goal: None,
             chapters: vec![Chapter {
                 id: new_id(),
                 title: "Chapter 1".into(),
@@ -186,6 +228,54 @@ fn new_scene(root: String, title: String) -> CmdResult<Scene> {
 #[tauri::command]
 fn generate_id() -> String {
     new_id()
+}
+
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+/// Loads the history file. A missing file is an empty history; an unreadable
+/// one is an error, so it is never silently overwritten.
+fn load_history(root: &Path) -> CmdResult<History> {
+    let path = root.join(META_DIR).join(HISTORY_FILE);
+    match fs::read_to_string(&path) {
+        Ok(text) => {
+            serde_json::from_str(&text).map_err(|e| format!("{META_DIR}/{HISTORY_FILE}: {e}"))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(History::default()),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[tauri::command]
+fn read_history(root: String) -> CmdResult<History> {
+    load_history(Path::new(&root))
+}
+
+/// Adds `words` (possibly negative) to the net count for `date` (`YYYY-MM-DD`,
+/// the frontend's local date) and returns that day's updated stats.
+#[tauri::command]
+fn record_words(root: String, date: String, words: i64) -> CmdResult<DayStats> {
+    if !is_date(&date) {
+        return Err(format!("invalid date: {date:?}"));
+    }
+    let root_path = Path::new(&root);
+    let _guard = HISTORY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut history = load_history(root_path)?;
+    let day = history.days.entry(date).or_default();
+    day.words += words;
+    let result = day.clone();
+    let dir = root_path.join(META_DIR);
+    fs::create_dir_all(&dir).map_err(err)?;
+    let json = serde_json::to_string_pretty(&history).map_err(err)?;
+    write_atomic(&dir.join(HISTORY_FILE), json.as_bytes())?;
+    Ok(result)
 }
 
 /// Moves a scene file into `.trash/` rather than deleting it.
@@ -256,6 +346,8 @@ pub fn run() {
             new_scene,
             generate_id,
             trash_scene,
+            read_history,
+            record_words,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -283,13 +375,57 @@ mod tests {
     }
 
     #[test]
+    fn validates_dates() {
+        assert!(is_date("2026-12-21"));
+        assert!(!is_date("2026-1-21"));
+        assert!(!is_date("2026/12/21"));
+        assert!(!is_date("../../etc/x"));
+    }
+
+    #[test]
+    fn records_words_per_day() {
+        let dir = std::env::temp_dir().join(format!("talcum-test-{}", new_id()));
+        fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().into_owned();
+        assert!(read_history(root.clone()).unwrap().days.is_empty());
+        record_words(root.clone(), "2026-12-21".into(), 120).unwrap();
+        let day = record_words(root.clone(), "2026-12-21".into(), -20).unwrap();
+        assert_eq!(day.words, 100);
+        record_words(root.clone(), "2026-12-22".into(), 5).unwrap();
+        let history = read_history(root.clone()).unwrap();
+        assert_eq!(history.days.len(), 2);
+        assert_eq!(history.days["2026-12-21"].words, 100);
+        assert!(record_words(root.clone(), "bogus".into(), 1).is_err());
+
+        // A corrupt history file must not be clobbered.
+        let path = dir.join(META_DIR).join(HISTORY_FILE);
+        fs::write(&path, "{ not json").unwrap();
+        assert!(record_words(root, "2026-12-21".into(), 1).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{ not json");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn loads_manifest_without_goal_fields() {
+        let json = r#"{"version":1,"title":"T","chapters":[]}"#;
+        let m: Manifest = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            (m.word_goal, m.daily_goal, m.session_goal),
+            (None, None, None)
+        );
+    }
+
+    #[test]
     fn opens_new_project_and_round_trips_scene() {
         let dir = std::env::temp_dir().join(format!("talcum-test-{}", new_id()));
         let root = dir.to_string_lossy().into_owned();
         let project = open_project(root.clone()).unwrap();
         let file = project.manifest.chapters[0].scenes[0].file.clone();
         write_scene(root.clone(), file.clone(), "Hello there world".into()).unwrap();
-        assert_eq!(read_scene(root.clone(), file.clone()).unwrap(), "Hello there world");
+        assert_eq!(
+            read_scene(root.clone(), file.clone()).unwrap(),
+            "Hello there world"
+        );
         let reopened = open_project(root.clone()).unwrap();
         assert_eq!(reopened.word_counts[&file], 3);
         trash_scene(root, file.clone()).unwrap();

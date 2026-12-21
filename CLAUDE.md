@@ -34,8 +34,10 @@ src-tauri/capabilities/     permission allowlist — add entries when using new 
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
 src/lib/wordcount.ts        word counting (must match Rust count_words)
+src/lib/history.ts          local-date keys, streak/total helpers for writing history
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
 src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
+src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/routes/+page.svelte     app state, autosave, project loading, binder operations, status bar
 src/app.css                 theme variables (light/dark via prefers-color-scheme)
 ```

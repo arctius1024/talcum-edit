@@ -33,9 +33,10 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, chapters: [{ id, title, scenes: [{ id, title, file, synopsis }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, chapters: [{ id, title, scenes: [{ id, title, file, synopsis }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   .trash/          deleted scenes, prefixed with a unix timestamp
+  .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
 ```
 
 Scene file names are opaque ids so renames/reorders only touch the manifest.
@@ -68,7 +69,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 ### Phase 1 — Writing core
 
 - [x] Project word-count goal editor (manifest field exists) + progress display
-- [ ] Session goal / daily target, persisted writing history (words per day)
+- [x] Session goal / daily target, persisted writing history (words per day)
 - [ ] Scene metadata: synopsis (field exists), status (draft/revised/final), POV, tags
 - [ ] Drag-and-drop reordering in the binder
 - [ ] Settings: font, size, line width, theme (light/dark/sepia), persisted
@@ -110,6 +111,8 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - Manifest is rewritten in full on every binder change.
 - Scene ordering moves are button-based only.
 - Spellcheck language derived from `LANG`; no UI to change it yet.
+- Writing history counts words typed in Talcum (per-edit deltas), not external
+  edits; days are keyed by the machine's local date at the time of typing.
 
 ## Open questions
 

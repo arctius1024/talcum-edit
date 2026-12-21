@@ -4,10 +4,11 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
-  import GoalPopover from "#lib/GoalPopover.svelte";
+  import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
+  import { localDate, streak, sumLastDays } from "#lib/history.ts";
 
   const LAST_PROJECT_KEY = "talcum.lastProject";
   const SAVE_DELAY_MS = 800;
@@ -18,15 +19,20 @@
   let activeId = $state<string | null>(null);
   let saveStatus = $state<"saved" | "pending" | "saving" | "error">("saved");
   let saveError = $state("");
-  let sessionStart = $state(0);
+  /** Net words typed since the project was opened. */
+  let sessionWords = $state(0);
+  let history = $state<Record<string, api.DayStats>>({});
+  let historyError = $state("");
+  let today = $state(localDate());
   let showBinder = $state(true);
   let typewriter = $state(false);
   let showGoals = $state(false);
   let editor = $state<ReturnType<typeof Editor>>();
 
   const total = $derived(Object.values(counts).reduce((a, b) => a + b, 0));
-  /** Fraction of the project goal reached, capped at 1; null when no goal is set. */
-  const goalProgress = $derived(manifest?.wordGoal ? Math.min(total / manifest.wordGoal, 1) : null);
+  const todayWords = $derived(history[today]?.words ?? 0);
+  /** Fraction of `goal` reached, clamped to 0..1. */
+  const progress = (value: number, goal: number) => Math.min(Math.max(value, 0) / goal, 1);
   const active = $derived(findScene(activeId));
 
   function findScene(id: string | null) {
@@ -45,8 +51,12 @@
 
   function onEdit(text: string) {
     if (!root || !active) return;
-    counts[active.scene.file] = countWords(text);
-    pending = { root, file: active.scene.file, text };
+    const file = active.scene.file;
+    const words = countWords(text);
+    const delta = words - (counts[file] ?? 0);
+    counts[file] = words;
+    if (delta !== 0) addWords(root, delta);
+    pending = { root, file, text };
     saveStatus = "pending";
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, SAVE_DELAY_MS);
@@ -54,6 +64,11 @@
 
   async function flush() {
     clearTimeout(saveTimer);
+    await flushScene();
+    await flushHistory();
+  }
+
+  async function flushScene() {
     const p = pending;
     if (!p) return;
     pending = null;
@@ -65,6 +80,40 @@
       pending ??= p;
       saveStatus = "error";
       saveError = String(e);
+    }
+  }
+
+  // ---- Writing history ------------------------------------------------------
+
+  /** Word deltas not yet added to a project's history file. */
+  let unrecorded: { root: string; date: string; words: number }[] = [];
+
+  function noteUnrecorded(root: string, date: string, words: number) {
+    const entry = unrecorded.find((u) => u.root === root && u.date === date);
+    if (entry) entry.words += words;
+    else unrecorded.push({ root, date, words });
+  }
+
+  /** Counts typed words towards the session and today (by edit, so trashing a scene doesn't count). */
+  function addWords(projectRoot: string, delta: number) {
+    today = localDate();
+    sessionWords += delta;
+    history[today] = { words: (history[today]?.words ?? 0) + delta };
+    noteUnrecorded(projectRoot, today, delta);
+  }
+
+  async function flushHistory() {
+    const batch = unrecorded;
+    unrecorded = [];
+    for (const u of batch) {
+      if (u.words === 0) continue;
+      try {
+        await api.recordWords(u.root, u.date, u.words);
+        historyError = "";
+      } catch (e) {
+        noteUnrecorded(u.root, u.date, u.words); // retried on the next flush
+        historyError = String(e);
+      }
     }
   }
 
@@ -89,10 +138,22 @@
       await message(String(e), { title: "Could not open project", kind: "error" });
       return;
     }
+    try {
+      history = (await api.readHistory(project.root)).days;
+      historyError = "";
+    } catch (e) {
+      history = {};
+      historyError = String(e);
+      await message(`Words written won't be recorded until this is fixed.\n\n${e}`, {
+        title: "Could not read writing history",
+        kind: "warning",
+      });
+    }
     root = project.root;
     manifest = project.manifest;
     counts = project.wordCounts;
-    sessionStart = Object.values(project.wordCounts).reduce((a, b) => a + b, 0);
+    sessionWords = 0;
+    today = localDate();
     activeId = null;
     showGoals = false;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
@@ -149,10 +210,10 @@
     await persistManifest();
   }
 
-  async function setWordGoal(wordGoal: number | null) {
+  async function setGoals(goals: Goals) {
     if (!manifest) return;
     showGoals = false;
-    manifest.wordGoal = wordGoal;
+    Object.assign(manifest, goals);
     await persistManifest();
   }
 
@@ -257,13 +318,31 @@
     if (last) loadProject(last);
     // Make sure the last keystrokes hit the disk before the window closes.
     const unlisten = getCurrentWindow().onCloseRequested(() => flush());
+    // Roll "today" over at midnight even if nothing is typed.
+    const clock = setInterval(() => (today = localDate()), 60_000);
     return () => {
+      clearInterval(clock);
       unlisten.then((f) => f());
     };
   });
 </script>
 
 <svelte:window onkeydown={onKeydown} />
+
+{#snippet stat(label: string, value: number, goal: number | null, signed: boolean)}
+  <span
+    class="stat"
+    title={goal
+      ? `${Math.floor(progress(value, goal) * 100)}% — ${Math.max(goal - value, 0).toLocaleString()} words to go`
+      : undefined}
+  >
+    {label}
+    {signed && value >= 0 ? "+" : ""}{value.toLocaleString()}{#if goal} / {goal.toLocaleString()}{/if}
+    {#if goal}
+      <span class={["bar", { done: progress(value, goal) >= 1 }]} style:--progress={progress(value, goal)}></span>
+    {/if}
+  </span>
+{/snippet}
 
 {#if root && manifest}
   <div class={["app", { "no-binder": !showBinder }]}>
@@ -299,23 +378,23 @@
       {#if active}
         <span>{(counts[active.scene.file] ?? 0).toLocaleString()} words</span>
       {/if}
-      <span title="Words written this session">session {total - sessionStart >= 0 ? "+" : ""}{(total - sessionStart).toLocaleString()}</span>
+      {#if historyError}
+        <span class="history-error" title={`Writing history is not being saved: ${historyError}`}>history ⚠</span>
+      {/if}
       <span class="goal-anchor">
-        <button
-          class="goal-toggle"
-          onclick={() => (showGoals = !showGoals)}
-          title={manifest.wordGoal
-            ? `${Math.max(manifest.wordGoal - total, 0).toLocaleString()} words to go — click to edit goal`
-            : "Click to set a word goal"}
-        >
-          {total.toLocaleString()}{#if manifest.wordGoal} / {manifest.wordGoal.toLocaleString()}{/if} total
-          {#if goalProgress !== null}
-            <span class="pct">{Math.floor(goalProgress * 100)}%</span>
-            <span class={["bar", { done: goalProgress >= 1 }]} style:--progress={goalProgress}></span>
-          {/if}
+        <button class="goal-toggle" onclick={() => (showGoals = !showGoals)} aria-label="Goals and writing history">
+          {@render stat("session", sessionWords, manifest.sessionGoal, true)}
+          {@render stat("today", todayWords, manifest.dailyGoal, true)}
+          {@render stat("total", total, manifest.wordGoal, false)}
         </button>
         {#if showGoals}
-          <GoalPopover wordGoal={manifest.wordGoal} onSave={setWordGoal} onClose={() => (showGoals = false)} />
+          <GoalPopover
+            goals={{ wordGoal: manifest.wordGoal, dailyGoal: manifest.dailyGoal, sessionGoal: manifest.sessionGoal }}
+            weekWords={sumLastDays(history, 7)}
+            streak={manifest.dailyGoal ? streak(history, manifest.dailyGoal) : null}
+            onSave={setGoals}
+            onClose={() => (showGoals = false)}
+          />
         {/if}
       </span>
       {#if typewriter}<span>typewriter</span>{/if}
@@ -385,9 +464,8 @@
   }
 
   .goal-toggle {
-    position: relative;
     display: flex;
-    gap: 0.5rem;
+    gap: 1.25rem;
     align-items: baseline;
     padding: 0.1rem 0.3rem 0.25rem;
     border-radius: 3px;
@@ -399,11 +477,15 @@
     background: color-mix(in srgb, var(--fg) 6%, transparent);
   }
 
-  .goal-toggle .bar {
+  .stat {
+    position: relative;
+  }
+
+  .stat .bar {
     position: absolute;
-    left: 0.3rem;
-    right: 0.3rem;
-    bottom: 0.05rem;
+    left: 0;
+    right: 0;
+    bottom: -0.2rem;
     height: 2px;
     border-radius: 1px;
     background: linear-gradient(
@@ -413,8 +495,12 @@
     );
   }
 
-  .goal-toggle .bar.done {
+  .stat .bar.done {
     background: #6a9a5b;
+  }
+
+  .history-error {
+    color: #c0392b;
   }
 
   .save.saved {

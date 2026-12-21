@@ -17,6 +17,8 @@ export interface Manifest {
   version: number;
   title: string;
   wordGoal: number | null;
+  dailyGoal: number | null;
+  sessionGoal: number | null;
   chapters: Chapter[];
 }
 
@@ -24,6 +26,17 @@ export interface Project {
   root: string;
   manifest: Manifest;
   wordCounts: Record<string, number>;
+}
+
+export interface DayStats {
+  /** Net words written that day (negative if more was cut than added). */
+  words: number;
+}
+
+export interface History {
+  version: number;
+  /** Keyed by local date, `YYYY-MM-DD`. */
+  days: Record<string, DayStats>;
 }
 
 export const openProject = (root: string) => invoke<Project>("open_project", { root });
@@ -44,3 +57,8 @@ export const generateId = () => invoke<string>("generate_id");
 
 export const trashScene = (root: string, file: string) =>
   invoke<void>("trash_scene", { root, file });
+
+export const readHistory = (root: string) => invoke<History>("read_history", { root });
+
+export const recordWords = (root: string, date: string, words: number) =>
+  invoke<DayStats>("record_words", { root, date, words });

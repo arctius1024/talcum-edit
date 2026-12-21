@@ -21,7 +21,11 @@ export const DEFAULT_SETTINGS: Settings = {
   lineWidth: 40,
   focusUnit: "paragraph",
   livePreview: true,
+  language: "",
 };
+
+/** Matches the Rust side's accepted dictionary names (they become file names). */
+const LANGUAGE = /^[A-Za-z0-9_-]{1,32}$/;
 
 const clamp = (n: number, { min, max }: { min: number; max: number }, fallback: number) =>
   Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : fallback;
@@ -36,6 +40,7 @@ export function normalize(s: Partial<Settings> | null | undefined): Settings {
     lineWidth: clamp(s?.lineWidth ?? d.lineWidth, LINE_WIDTH, d.lineWidth),
     focusUnit: FOCUS_UNITS.includes(s?.focusUnit as FocusUnit) ? s!.focusUnit! : d.focusUnit,
     livePreview: typeof s?.livePreview === "boolean" ? s.livePreview : d.livePreview,
+    language: LANGUAGE.test(s?.language?.trim() ?? "") ? s!.language!.trim() : d.language,
   };
 }
 

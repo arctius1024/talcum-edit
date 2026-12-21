@@ -7,8 +7,10 @@
 //!   talcum.json      manifest: title, chapter/scene order, metadata
 //!   scenes/*.md      one markdown file per scene
 //!   .trash/          deleted scenes are moved here, never removed
-//!   .talcum/         growing per-project data (writing history)
+//!   .talcum/         growing per-project data (writing history, dictionary)
 //! ```
+
+mod spell;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -108,6 +110,8 @@ struct Settings {
     focus_unit: String,
     /// Hide markdown syntax away from the cursor line.
     live_preview: bool,
+    /// Spellcheck dictionary (e.g. `en_US`); empty for the system language.
+    language: String,
 }
 
 impl Default for Settings {
@@ -119,6 +123,7 @@ impl Default for Settings {
             line_width: 40,
             focus_unit: "paragraph".into(),
             live_preview: true,
+            language: String::new(),
         }
     }
 }
@@ -349,47 +354,16 @@ fn trash_scene(root: String, file: String) -> CmdResult<()> {
     fs::rename(&src, trash.join(format!("{stamp}-{file}"))).map_err(err)
 }
 
-/// The user's locale in the `language_COUNTRY` form WebKitGTK expects
-/// (e.g. `en_US.UTF-8` -> `en_US`), falling back to `en_US`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn spellcheck_language() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .filter_map(|var| std::env::var(var).ok())
-        .find(|v| !v.is_empty() && v != "C" && v != "POSIX" && !v.starts_with("C."))
-        .and_then(|v| v.split(['.', '@']).next().map(str::to_owned))
-        .unwrap_or_else(|| "en_US".into())
-}
-
-/// WebKitGTK ships with spellchecking disabled and wry never enables it.
-#[cfg(target_os = "linux")]
-fn enable_spellcheck(app: &tauri::App) {
-    use tauri::Manager;
-    use webkit2gtk::{WebContextExt, WebViewExt};
-
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let language = spellcheck_language();
-    let result = window.with_webview(move |webview| {
-        if let Some(ctx) = webview.inner().context() {
-            ctx.set_spell_checking_languages(&[&language]);
-            ctx.set_spell_checking_enabled(true);
-        }
-    });
-    if let Err(e) = result {
-        eprintln!("could not enable spellcheck: {e}");
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Must come first: it sets an environment variable before threads start.
+    let spell_state = spell::init();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .setup(|_app| {
-            #[cfg(target_os = "linux")]
-            enable_spellcheck(_app);
+        .manage(spell_state)
+        .setup(|app| {
+            spell::enable_on_startup(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -402,9 +376,20 @@ pub fn run() {
             trash_scene,
             read_history,
             record_words,
+            spell::spell_languages,
+            spell::activate_spellcheck,
+            spell::read_dictionary,
+            spell::write_dictionary,
+            spell::sync_learned_words,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                use tauri::Manager;
+                app.state::<spell::SpellState>().cleanup();
+            }
+        });
 }
 
 #[cfg(test)]
@@ -481,6 +466,7 @@ mod tests {
         assert_eq!(m.settings.line_width, 40);
         assert_eq!(m.settings.focus_unit, "paragraph");
         assert!(m.settings.live_preview);
+        assert!(m.settings.language.is_empty());
     }
 
     #[test]

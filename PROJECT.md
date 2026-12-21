@@ -33,10 +33,11 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   .trash/          deleted scenes, prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
+  .talcum/dictionary.txt project spellcheck words, one per line (sorted, deduped)
 ```
 
 Scene file names are opaque ids so renames/reorders only touch the manifest.
@@ -53,6 +54,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Atomic writes (temp file + fsync + rename) for all saves | Principle 1. |
 | 2026-12-21 | Per-project data split: small settings (goals, language) in `talcum.json`; growing data (writing history, custom dictionary) in `.talcum/` | Keeps the manifest small and its diffs meaningful, since it is rewritten on every binder change. |
 | 2026-12-21 | Appearance settings (theme, font, size, line width) stored per project in `talcum.json` for now | Simplest first step; an app-wide defaults/override layer is a planned follow-up. Values are free-form strings/numbers validated by the frontend so a manifest never fails to load over a setting. |
+| 2026-12-21 | Per-project dictionary via Enchant redirection: `ENCHANT_CONFIG_DIR` points at a per-process temp folder whose word list is rebuilt from the project's words plus the user's global list | Keeps native WebKitGTK spellcheck (underlines, suggestions). Enchant 2.8 reads the word list on each dictionary request, so resetting the webview's languages reloads it; an open dictionary only picks up additions. "Learn Spelling" words are synced back into the project. Linux-only; other platforms will need their own approach (or an own-spellchecker, e.g. `spellbook`). |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -110,7 +112,8 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
   for a session (fine for hundreds of scenes, revisit if memory grows).
 - No detection of external edits to scene files while open (last write wins).
 - Manifest is rewritten in full on every binder change.
-- Spellcheck language derived from `LANG`; no UI to change it yet.
+- Per-project dictionaries and the language picker are Linux-only (Enchant).
+  The picker lists Hunspell dictionaries only (not aspell/nuspell).
 - Focus mode's sentence detection is punctuation-based, so abbreviations
   ("Mr.", "e.g.") end a sentence early.
 - Live preview covers ATX headings, emphasis/strong/strikethrough, inline

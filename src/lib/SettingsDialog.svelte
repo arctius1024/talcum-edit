@@ -1,17 +1,25 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { Settings } from "./api.ts";
+  import type { Settings, SpellLanguages } from "./api.ts";
   import { DEFAULT_SETTINGS, FONT_PRESETS, FONT_SIZE, LINE_WIDTH, THEMES, normalize } from "./settings.ts";
   import { FOCUS_UNITS } from "./focusMode.ts";
 
   let {
     settings,
+    spell,
+    dictionary,
     onUpdate,
+    onDictionaryChange,
     onClose,
   }: {
     settings: Settings;
+    /** Installed spellcheck languages, or null while unknown. */
+    spell: SpellLanguages | null;
+    /** The project's custom dictionary. */
+    dictionary: string[];
     /** Applied live; the parent persists it. */
     onUpdate: (patch: Partial<Settings>) => void;
+    onDictionaryChange: (words: string[]) => void;
     onClose: () => void;
   } = $props();
 
@@ -31,10 +39,32 @@
     else if (customFont.trim()) onUpdate({ font: customFont.trim() });
   }
 
+  /** Installed languages, plus the current one if it isn't installed. */
+  const languages = $derived.by(() => {
+    const available = spell?.available ?? [];
+    return s.language && !available.includes(s.language) ? [s.language, ...available] : available;
+  });
+
+  let dictionaryDraft = $state("");
+  // Seeds the draft, and shows the normalised list (sorted, deduped) once the parent has saved it.
+  $effect.pre(() => {
+    dictionaryDraft = dictionary.join("\n");
+  });
+
+  function commitDictionary() {
+    if (dictionaryDraft !== dictionary.join("\n")) onDictionaryChange(dictionaryDraft.split("\n"));
+  }
+
+  /** Closes, first saving dictionary edits that haven't been committed by a blur. */
+  function close() {
+    commitDictionary();
+    onClose();
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
-      onClose();
+      close();
     }
   }
 
@@ -64,11 +94,11 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={(e) => e.target === e.currentTarget && onClose()}>
+<div class="backdrop" onclick={(e) => e.target === e.currentTarget && close()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" bind:this={panel}>
     <header>
       <h2 id="settings-title">Project settings</h2>
-      <button class="close" title="Close (Esc)" onclick={onClose}>✕</button>
+      <button class="close" title="Close (Esc)" onclick={close}>✕</button>
     </header>
 
     {@render segmented("Theme", "theme", THEMES, s.theme, (theme) => onUpdate({ theme }))}
@@ -127,6 +157,29 @@
       onUpdate({ focusUnit }),
     )}
 
+    <label class="field">
+      Spellcheck language
+      <select value={s.language} onchange={(e) => onUpdate({ language: e.currentTarget.value })}>
+        <option value="">System default{spell ? ` (${spell.system})` : ""}</option>
+        {#each languages as language (language)}
+          <option value={language}>
+            {language}{spell?.available.includes(language) ? "" : " (not installed)"}
+          </option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="row">Project dictionary <span class="value">{dictionary.length.toLocaleString()} words</span></span>
+      <textarea
+        rows="4"
+        bind:value={dictionaryDraft}
+        placeholder="Character and place names, one per line"
+        spellcheck="false"
+        onblur={commitDictionary}
+      ></textarea>
+    </label>
+
     <footer>
       <button
         onclick={() => {
@@ -137,7 +190,7 @@
       >
         Reset to defaults
       </button>
-      <button class="primary" onclick={onClose}>Done</button>
+      <button class="primary" onclick={close}>Done</button>
     </footer>
   </div>
 </div>
@@ -256,7 +309,14 @@
     pointer-events: none;
   }
 
+  textarea {
+    resize: vertical;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+
   select,
+  textarea,
   input:not([type]) {
     color: var(--fg);
     background: var(--bg-panel);
@@ -267,6 +327,7 @@
   }
 
   select:focus,
+  textarea:focus,
   input:not([type]):focus {
     outline: none;
     border-color: var(--accent);

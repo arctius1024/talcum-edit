@@ -14,7 +14,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 - Autosave with atomic writes
 - Scene, chapter, project, and session word counts
 - Typewriter mode and distraction-free (binder hidden) mode
-- Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux)
+- Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
+  dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
 | Shortcut | Action |
 |---|---|

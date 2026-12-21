@@ -34,6 +34,9 @@
   let showGoals = $state(false);
   let showInspector = $state(false);
   let showSettings = $state(false);
+  let spell = $state<api.SpellLanguages | null>(null);
+  /** The open project's custom spellcheck dictionary. */
+  let dictionary = $state<string[]>([]);
   let editor = $state<ReturnType<typeof Editor>>();
 
   const total = $derived(Object.values(counts).reduce((a, b) => a + b, 0));
@@ -87,6 +90,7 @@
     await flushScene();
     await flushManifest();
     await flushHistory();
+    await syncLearnedWords();
   }
 
   async function flushScene() {
@@ -152,6 +156,36 @@
     if (manifestDirty) await persistManifest();
   }
 
+  // ---- Spellcheck -------------------------------------------------------------
+
+  async function activateSpellcheck() {
+    if (!root || !manifest) return;
+    try {
+      await api.activateSpellcheck(root, manifest.settings.language);
+    } catch (e) {
+      console.warn("spellcheck:", e);
+    }
+  }
+
+  async function setDictionary(words: string[]) {
+    if (!root) return;
+    try {
+      dictionary = await api.writeDictionary(root, words);
+    } catch (e) {
+      await message(String(e), { title: "Could not save the project dictionary", kind: "error" });
+    }
+  }
+
+  /** Picks up words added with the webview's "Learn Spelling". */
+  async function syncLearnedWords() {
+    try {
+      const words = await api.syncLearnedWords();
+      if (words) dictionary = words;
+    } catch (e) {
+      console.warn("spellcheck:", e);
+    }
+  }
+
   async function persistManifest() {
     clearTimeout(manifestTimer);
     manifestDirty = false;
@@ -192,6 +226,11 @@
     counts = project.wordCounts;
     sessionWords = 0;
     today = localDate();
+    dictionary = await api.readDictionary(project.root).catch((e) => {
+      console.warn("spellcheck:", e);
+      return [];
+    });
+    await activateSpellcheck();
     activeId = null;
     showGoals = false;
     showSettings = false;
@@ -260,6 +299,7 @@
     if (!manifest) return;
     Object.assign(manifest.settings, patch);
     scheduleManifestSave();
+    if ("language" in patch) activateSpellcheck();
   }
 
   function updateScene(patch: Partial<api.SceneMeta>) {
@@ -396,6 +436,10 @@
   });
 
   onMount(() => {
+    api.spellLanguages().then(
+      (l) => (spell = l),
+      (e) => console.warn("spellcheck:", e),
+    );
     const unwatchTheme = onSystemThemeChange(() => applySettings(manifest ? $state.snapshot(manifest.settings) : null));
     const last = localStorage.getItem(LAST_PROJECT_KEY);
     if (last) loadProject(last);
@@ -524,7 +568,14 @@
     </footer>
   </div>
   {#if showSettings}
-    <SettingsDialog settings={manifest.settings} onUpdate={updateSettings} onClose={() => (showSettings = false)} />
+    <SettingsDialog
+      settings={manifest.settings}
+      {spell}
+      {dictionary}
+      onUpdate={updateSettings}
+      onDictionaryChange={setDictionary}
+      onClose={() => (showSettings = false)}
+    />
   {/if}
 {:else}
   <div class="welcome">

@@ -37,6 +37,8 @@ export interface Settings {
   focusUnit: string;
   /** Hide markdown syntax away from the cursor line. */
   livePreview: boolean;
+  /** Spellcheck dictionary (e.g. `en_US`); empty for the system language. */
+  language: string;
 }
 
 export interface Manifest {
@@ -89,3 +91,25 @@ export const readHistory = (root: string) => invoke<History>("read_history", { r
 
 export const recordWords = (root: string, date: string, words: number) =>
   invoke<DayStats>("record_words", { root, date, words });
+
+export interface SpellLanguages {
+  /** What an empty `language` setting resolves to. */
+  system: string;
+  /** Installed dictionaries (Linux only; empty elsewhere). */
+  available: string[];
+}
+
+export const spellLanguages = () => invoke<SpellLanguages>("spell_languages");
+
+/** Points spellchecking at the project's dictionary and `language` ("" for the system language). */
+export const activateSpellcheck = (root: string, language: string) =>
+  invoke<void>("activate_spellcheck", { root, language });
+
+export const readDictionary = (root: string) => invoke<string[]>("read_dictionary", { root });
+
+/** Replaces the project dictionary; returns it normalised (sorted, deduped). */
+export const writeDictionary = (root: string, words: string[]) =>
+  invoke<string[]>("write_dictionary", { root, words });
+
+/** Copies words added via the webview's "Learn Spelling" into the project; returns the new list if any were. */
+export const syncLearnedWords = () => invoke<string[] | null>("sync_learned_words");

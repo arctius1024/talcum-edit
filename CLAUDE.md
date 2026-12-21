@@ -29,7 +29,8 @@ Rust changes require restarting `tauri dev` (frontend hot-reloads, backend doesn
 ## Layout
 
 ```text
-src-tauri/src/lib.rs        all Tauri commands, project format, atomic writes, spellcheck setup
+src-tauri/src/lib.rs        Tauri commands, project format, atomic writes, app setup
+src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchant redirection, Linux)
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs

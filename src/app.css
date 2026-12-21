@@ -9,19 +9,31 @@
   --font-ui: system-ui, -apple-system, "Segoe UI", Cantarell, sans-serif;
   --font-prose: "iA Writer Quattro S", "Literata", "Source Serif 4", Georgia, serif;
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
-  color-scheme: light dark;
+  --editor-font-size: 19px;
+  --editor-line-width: 40em;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1e1d1b;
-    --bg-panel: #262522;
-    --fg: #dedad0;
-    --fg-muted: #847f74;
-    --accent: #d39a6a;
-    --border: #36342f;
-    --selection: #4a3e31;
-  }
+/* data-theme is set from settings.ts ("system" resolves to light or dark). */
+:root[data-theme="dark"] {
+  --bg: #1e1d1b;
+  --bg-panel: #262522;
+  --fg: #dedad0;
+  --fg-muted: #847f74;
+  --accent: #d39a6a;
+  --border: #36342f;
+  --selection: #4a3e31;
+  color-scheme: dark;
+}
+
+:root[data-theme="sepia"] {
+  --bg: #f4ecd8;
+  --bg-panel: #ebe0c5;
+  --fg: #433422;
+  --fg-muted: #8b7a5e;
+  --accent: #9a5b2f;
+  --border: #dccfb0;
+  --selection: #e2cc9f;
 }
 
 * {

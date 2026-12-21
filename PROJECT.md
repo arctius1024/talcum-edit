@@ -33,7 +33,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   .trash/          deleted scenes, prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
@@ -52,6 +52,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Enable WebKitGTK native spellcheck via `webkit2gtk` crate | Off by default in WebKitGTK and not exposed by wry. Uses system enchant/hunspell dictionaries. Electron fallback no longer needed. |
 | 2026-12-21 | Atomic writes (temp file + fsync + rename) for all saves | Principle 1. |
 | 2026-12-21 | Per-project data split: small settings (goals, language) in `talcum.json`; growing data (writing history, custom dictionary) in `.talcum/` | Keeps the manifest small and its diffs meaningful, since it is rewritten on every binder change. |
+| 2026-12-21 | Appearance settings (theme, font, size, line width) stored per project in `talcum.json` for now | Simplest first step; an app-wide defaults/override layer is a planned follow-up. Values are free-form strings/numbers validated by the frontend so a manifest never fails to load over a setting. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -72,7 +73,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Session goal / daily target, persisted writing history (words per day)
 - [x] Scene metadata: synopsis (field exists), status (draft/revised/final), POV, tags
 - [x] Drag-and-drop reordering in the binder
-- [ ] Settings: font, size, line width, theme (light/dark/sepia), persisted
+- [x] Settings: font, size, line width, theme (light/dark/sepia), persisted (per project for now)
 - [ ] Focus mode: dim all but current paragraph/sentence
 - [ ] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
 - [ ] Per-project custom dictionary (character/place names) + language setting
@@ -116,3 +117,6 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 ## Open questions
 
 - Should parts/acts (a third level) be supported, or tags only?
+- App-wide settings: global defaults in the app config dir, with per-project
+  overrides? (Settings are per-project only today, so a new project starts
+  from the built-in defaults.)

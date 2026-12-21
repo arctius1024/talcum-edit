@@ -23,12 +23,25 @@ export interface Chapter {
   scenes: Scene[];
 }
 
+/** Per-project editor appearance; see `settings.ts` for validation and defaults. */
+export interface Settings {
+  /** `system`, `light`, `dark` or `sepia` (unknown values fall back to `system`). */
+  theme: string;
+  /** `serif`, `sans`, `mono`, or a font family name. */
+  font: string;
+  /** Editor text size in px. */
+  fontSize: number;
+  /** Maximum line width in em. */
+  lineWidth: number;
+}
+
 export interface Manifest {
   version: number;
   title: string;
   wordGoal: number | null;
   dailyGoal: number | null;
   sessionGoal: number | null;
+  settings: Settings;
   chapters: Chapter[];
 }
 

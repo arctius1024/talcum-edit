@@ -23,6 +23,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+\` | Toggle binder |
 | `Ctrl+Shift+T` | Toggle typewriter mode |
 | `Ctrl+Alt+I` | Toggle scene details (status, POV, tags, synopsis) |
+| `Ctrl+,` | Project settings (theme, font, size, line width) |
 | `Ctrl+F` | Find / replace in scene |
 
 ## Development

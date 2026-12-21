@@ -77,6 +77,8 @@ struct Manifest {
     /// Words to write per app session.
     #[serde(default)]
     session_goal: Option<u32>,
+    #[serde(default)]
+    settings: Settings,
     chapters: Vec<Chapter>,
 }
 
@@ -87,6 +89,32 @@ struct Project {
     manifest: Manifest,
     /// Word count per scene file.
     word_counts: HashMap<String, usize>,
+}
+
+/// Per-project editor appearance. Values are free-form so a newer or
+/// hand-edited manifest never fails to load; the frontend validates them.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+struct Settings {
+    /// `system`, `light`, `dark` or `sepia`.
+    theme: String,
+    /// `serif`, `sans`, `mono`, or a font family name.
+    font: String,
+    /// Editor text size in px.
+    font_size: u32,
+    /// Maximum line width in em.
+    line_width: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: "system".into(),
+            font: "serif".into(),
+            font_size: 19,
+            line_width: 40,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
@@ -193,6 +221,7 @@ fn open_project(root: String) -> CmdResult<Project> {
             word_goal: None,
             daily_goal: None,
             session_goal: None,
+            settings: Settings::default(),
             chapters: vec![Chapter {
                 id: new_id(),
                 title: "Chapter 1".into(),
@@ -432,6 +461,18 @@ mod tests {
             (m.word_goal, m.daily_goal, m.session_goal),
             (None, None, None)
         );
+        assert_eq!(m.settings, Settings::default());
+    }
+
+    #[test]
+    fn fills_in_missing_settings_fields() {
+        let json =
+            r#"{"version":1,"title":"T","chapters":[],"settings":{"theme":"sepia","fontSize":22}}"#;
+        let m: Manifest = serde_json::from_str(json).unwrap();
+        assert_eq!(m.settings.theme, "sepia");
+        assert_eq!(m.settings.font_size, 22);
+        assert_eq!(m.settings.font, "serif");
+        assert_eq!(m.settings.line_width, 40);
     }
 
     #[test]

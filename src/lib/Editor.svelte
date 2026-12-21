@@ -43,8 +43,8 @@
     "&.cm-focused": { outline: "none" },
     ".cm-scroller": { fontFamily: "var(--font-prose)", lineHeight: "1.75", overflow: "auto" },
     ".cm-content": {
-      fontSize: "19px",
-      maxWidth: "40em",
+      fontSize: "var(--editor-font-size)",
+      maxWidth: "var(--editor-line-width)",
       margin: "0 auto",
       padding: "4rem 2rem 30vh",
       caretColor: "var(--accent)",
@@ -117,6 +117,11 @@
 
   export function focus() {
     view?.focus();
+  }
+
+  /** Re-measures layout, e.g. after the font or text size changes. */
+  export function refresh() {
+    view?.requestMeasure();
   }
 
   $effect(() => {

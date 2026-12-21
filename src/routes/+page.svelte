@@ -6,6 +6,8 @@
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
+  import SettingsDialog from "#lib/SettingsDialog.svelte";
+  import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
@@ -29,6 +31,7 @@
   let typewriter = $state(false);
   let showGoals = $state(false);
   let showInspector = $state(false);
+  let showSettings = $state(false);
   let editor = $state<ReturnType<typeof Editor>>();
 
   const total = $derived(Object.values(counts).reduce((a, b) => a + b, 0));
@@ -181,6 +184,7 @@
         kind: "warning",
       });
     }
+    project.manifest.settings = normalize(project.manifest.settings);
     root = project.root;
     manifest = project.manifest;
     counts = project.wordCounts;
@@ -188,6 +192,7 @@
     today = localDate();
     activeId = null;
     showGoals = false;
+    showSettings = false;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
@@ -247,6 +252,12 @@
     showGoals = false;
     Object.assign(manifest, goals);
     await persistManifest();
+  }
+
+  function updateSettings(patch: Partial<api.Settings>) {
+    if (!manifest) return;
+    Object.assign(manifest.settings, patch);
+    scheduleManifestSave();
   }
 
   function updateScene(patch: Partial<api.SceneMeta>) {
@@ -361,6 +372,9 @@
     } else if (e.key === "\\") {
       e.preventDefault();
       showBinder = !showBinder;
+    } else if (e.key === "," && manifest) {
+      e.preventDefault();
+      showSettings = !showSettings;
     } else if (e.altKey && e.code === "KeyI") {
       e.preventDefault();
       showInspector = !showInspector;
@@ -370,7 +384,14 @@
     }
   }
 
+  // Apply appearance settings whenever they change (defaults on the welcome screen).
+  $effect(() => {
+    applySettings(manifest ? $state.snapshot(manifest.settings) : null);
+    tick().then(() => editor?.refresh());
+  });
+
   onMount(() => {
+    const unwatchTheme = onSystemThemeChange(() => applySettings(manifest ? $state.snapshot(manifest.settings) : null));
     const last = localStorage.getItem(LAST_PROJECT_KEY);
     if (last) loadProject(last);
     // Make sure the last keystrokes hit the disk before the window closes.
@@ -378,6 +399,7 @@
     // Roll "today" over at midnight even if nothing is typed.
     const clock = setInterval(() => (today = localDate()), 60_000);
     return () => {
+      unwatchTheme();
       clearInterval(clock);
       unlisten.then((f) => f());
     };
@@ -483,9 +505,15 @@
       >
         details
       </button>
+      <button class={["toggle", { on: showSettings }]} title="Project settings (Ctrl+,)" onclick={() => (showSettings = true)}>
+        settings
+      </button>
       <span class="save {saveStatus}" title={saveStatus === "error" ? saveError : saveStatus}>●</span>
     </footer>
   </div>
+  {#if showSettings}
+    <SettingsDialog settings={manifest.settings} onUpdate={updateSettings} onClose={() => (showSettings = false)} />
+  {/if}
 {:else}
   <div class="welcome">
     <h1>Talcum</h1>

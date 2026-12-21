@@ -70,7 +70,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Typewriter mode, hide-binder focus mode, keyboard shortcuts
 - [x] Native spellcheck on Linux
 
-### Phase 1 — Writing core
+### Phase 1 — Writing core ✅
 
 - [x] Project word-count goal editor (manifest field exists) + progress display
 - [x] Session goal / daily target, persisted writing history (words per day)

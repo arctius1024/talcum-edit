@@ -78,7 +78,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Settings: font, size, line width, theme (light/dark/sepia), persisted (per project for now)
 - [x] Focus mode: dim all but current paragraph/sentence
 - [x] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
-- [ ] Per-project custom dictionary (character/place names) + language setting
+- [x] Per-project custom dictionary (character/place names) + language setting
 - [ ] Detect external changes to scene files (watcher) and reload/merge safely
 
 ### Phase 2 — Safety & history

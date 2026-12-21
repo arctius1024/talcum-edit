@@ -4,6 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
+  import GoalPopover from "#lib/GoalPopover.svelte";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
@@ -20,9 +21,12 @@
   let sessionStart = $state(0);
   let showBinder = $state(true);
   let typewriter = $state(false);
+  let showGoals = $state(false);
   let editor = $state<ReturnType<typeof Editor>>();
 
   const total = $derived(Object.values(counts).reduce((a, b) => a + b, 0));
+  /** Fraction of the project goal reached, capped at 1; null when no goal is set. */
+  const goalProgress = $derived(manifest?.wordGoal ? Math.min(total / manifest.wordGoal, 1) : null);
   const active = $derived(findScene(activeId));
 
   function findScene(id: string | null) {
@@ -90,6 +94,7 @@
     counts = project.wordCounts;
     sessionStart = Object.values(project.wordCounts).reduce((a, b) => a + b, 0);
     activeId = null;
+    showGoals = false;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
@@ -141,6 +146,13 @@
     if (!manifest) return;
     manifest.title = title;
     await getCurrentWindow().setTitle(`${title} — Talcum`);
+    await persistManifest();
+  }
+
+  async function setWordGoal(wordGoal: number | null) {
+    if (!manifest) return;
+    showGoals = false;
+    manifest.wordGoal = wordGoal;
     await persistManifest();
   }
 
@@ -288,8 +300,23 @@
         <span>{(counts[active.scene.file] ?? 0).toLocaleString()} words</span>
       {/if}
       <span title="Words written this session">session {total - sessionStart >= 0 ? "+" : ""}{(total - sessionStart).toLocaleString()}</span>
-      <span>
-        {total.toLocaleString()}{#if manifest.wordGoal} / {manifest.wordGoal.toLocaleString()}{/if} total
+      <span class="goal-anchor">
+        <button
+          class="goal-toggle"
+          onclick={() => (showGoals = !showGoals)}
+          title={manifest.wordGoal
+            ? `${Math.max(manifest.wordGoal - total, 0).toLocaleString()} words to go — click to edit goal`
+            : "Click to set a word goal"}
+        >
+          {total.toLocaleString()}{#if manifest.wordGoal} / {manifest.wordGoal.toLocaleString()}{/if} total
+          {#if goalProgress !== null}
+            <span class="pct">{Math.floor(goalProgress * 100)}%</span>
+            <span class={["bar", { done: goalProgress >= 1 }]} style:--progress={goalProgress}></span>
+          {/if}
+        </button>
+        {#if showGoals}
+          <GoalPopover wordGoal={manifest.wordGoal} onSave={setWordGoal} onClose={() => (showGoals = false)} />
+        {/if}
       </span>
       {#if typewriter}<span>typewriter</span>{/if}
       <span class="save {saveStatus}" title={saveStatus === "error" ? saveError : saveStatus}>●</span>
@@ -351,6 +378,43 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .goal-anchor {
+    position: relative;
+  }
+
+  .goal-toggle {
+    position: relative;
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    padding: 0.1rem 0.3rem 0.25rem;
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .goal-toggle:hover {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .goal-toggle .bar {
+    position: absolute;
+    left: 0.3rem;
+    right: 0.3rem;
+    bottom: 0.05rem;
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(
+      to right,
+      var(--accent) calc(var(--progress) * 100%),
+      var(--border) calc(var(--progress) * 100%)
+    );
+  }
+
+  .goal-toggle .bar.done {
+    background: #6a9a5b;
   }
 
   .save.saved {

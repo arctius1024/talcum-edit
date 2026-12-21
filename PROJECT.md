@@ -50,6 +50,8 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Chapters → scenes, two fixed levels | Matches how most novelists structure work; simpler than arbitrary trees. Revisit if parts/acts are needed. |
 | 2026-12-21 | Enable WebKitGTK native spellcheck via `webkit2gtk` crate | Off by default in WebKitGTK and not exposed by wry. Uses system enchant/hunspell dictionaries. Electron fallback no longer needed. |
 | 2026-12-21 | Atomic writes (temp file + fsync + rename) for all saves | Principle 1. |
+| 2026-12-21 | Per-project data split: small settings (goals, language) in `talcum.json`; growing data (writing history, custom dictionary) in `.talcum/` | Keeps the manifest small and its diffs meaningful, since it is rewritten on every binder change. |
+| 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
 
@@ -65,7 +67,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 
 ### Phase 1 — Writing core
 
-- [ ] Project word-count goal editor (manifest field exists) + progress display
+- [x] Project word-count goal editor (manifest field exists) + progress display
 - [ ] Session goal / daily target, persisted writing history (words per day)
 - [ ] Scene metadata: synopsis (field exists), status (draft/revised/final), POV, tags
 - [ ] Drag-and-drop reordering in the binder
@@ -112,5 +114,3 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 ## Open questions
 
 - Should parts/acts (a third level) be supported, or tags only?
-- Store per-project settings (dictionary, language, goals) in `talcum.json` or a separate `.talcum/` folder?
-- Live-preview vs pure source editing as the default?

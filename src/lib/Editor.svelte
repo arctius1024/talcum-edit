@@ -1,0 +1,140 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import { Compartment, EditorState } from "@codemirror/state";
+  import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
+  import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+  import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+  import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+  import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+  import { tags as t } from "@lezer/highlight";
+
+  let {
+    onChange,
+    typewriter = false,
+  }: {
+    onChange: (text: string) => void;
+    typewriter?: boolean;
+  } = $props();
+
+  let host: HTMLDivElement;
+  let view: EditorView | undefined;
+  let currentKey: string | null = null;
+  // Per-scene editor state, so undo history and cursor survive switching scenes.
+  const states = new Map<string, EditorState>();
+  const typewriterMode = new Compartment();
+
+  const proseHighlight = HighlightStyle.define([
+    { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
+    { tag: t.heading2, fontSize: "1.35em", fontWeight: "700" },
+    { tag: t.heading3, fontSize: "1.15em", fontWeight: "700" },
+    { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "700" },
+    { tag: t.emphasis, fontStyle: "italic" },
+    { tag: t.strong, fontWeight: "700" },
+    { tag: t.strikethrough, textDecoration: "line-through" },
+    { tag: t.link, color: "var(--accent)" },
+    { tag: t.url, color: "var(--fg-muted)" },
+    { tag: t.quote, fontStyle: "italic", color: "var(--fg-muted)" },
+    { tag: t.monospace, fontFamily: "var(--font-mono)", fontSize: "0.9em" },
+    { tag: [t.processingInstruction, t.meta, t.contentSeparator], color: "var(--fg-muted)" },
+  ]);
+
+  const theme = EditorView.theme({
+    "&": { height: "100%", backgroundColor: "var(--bg)", color: "var(--fg)" },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": { fontFamily: "var(--font-prose)", lineHeight: "1.75", overflow: "auto" },
+    ".cm-content": {
+      fontSize: "19px",
+      maxWidth: "40em",
+      margin: "0 auto",
+      padding: "4rem 2rem 30vh",
+      caretColor: "var(--accent)",
+    },
+    ".cm-line": { padding: "0" },
+    ".cm-cursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
+      backgroundColor: "var(--selection) !important",
+    },
+    ".cm-placeholder": { color: "var(--fg-muted)", fontStyle: "italic" },
+    ".cm-panels": { backgroundColor: "var(--bg-panel)", color: "var(--fg)", fontFamily: "var(--font-ui)" },
+    ".cm-searchMatch": { backgroundColor: "var(--selection)" },
+  });
+
+  // Keeps the cursor line vertically centred, like a typewriter.
+  const typewriterExt = [
+    EditorState.transactionExtender.of((tr) =>
+      tr.selection || tr.docChanged
+        ? { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: "center" }) }
+        : null,
+    ),
+    EditorView.theme({ ".cm-content": { paddingTop: "50vh", paddingBottom: "50vh" } }),
+  ];
+
+  function extensions() {
+    return [
+      history(),
+      drawSelection(),
+      search({ top: true }),
+      highlightSelectionMatches(),
+      keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+      markdown({ base: markdownLanguage }),
+      syntaxHighlighting(proseHighlight),
+      EditorView.lineWrapping,
+      // Ask the webview for native spellcheck (WebKitGTK support varies; test this).
+      EditorView.contentAttributes.of({
+        spellcheck: "true",
+        autocorrect: "on",
+        autocapitalize: "sentences",
+      }),
+      placeholder("Begin…"),
+      theme,
+      typewriterMode.of(typewriter ? typewriterExt : []),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) onChange(u.state.doc.toString());
+      }),
+    ];
+  }
+
+  /** Shows the given scene. `text` is only used the first time a key is seen. */
+  export function load(key: string, text: string) {
+    if (!view) return;
+    if (currentKey) states.set(currentKey, view.state);
+    currentKey = key;
+    let state = states.get(key);
+    if (!state) {
+      state = EditorState.create({ doc: text, extensions: extensions() });
+    }
+    view.setState(state);
+    // The cached state may predate a typewriter toggle.
+    view.dispatch({ effects: typewriterMode.reconfigure(typewriter ? typewriterExt : []) });
+    view.focus();
+  }
+
+  /** Drops cached state, e.g. after a scene is deleted. */
+  export function forget(key: string) {
+    states.delete(key);
+    if (key === currentKey) currentKey = null;
+  }
+
+  export function focus() {
+    view?.focus();
+  }
+
+  $effect(() => {
+    view?.dispatch({ effects: typewriterMode.reconfigure(typewriter ? typewriterExt : []) });
+  });
+
+  onMount(() => {
+    view = new EditorView({ parent: host, state: EditorState.create({ extensions: extensions() }) });
+  });
+
+  onDestroy(() => view?.destroy());
+</script>
+
+<div class="editor" bind:this={host}></div>
+
+<style>
+  .editor {
+    height: 100%;
+    min-height: 0;
+  }
+</style>

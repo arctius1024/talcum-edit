@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+Guidance for working in this repo. For vision, decisions, and the roadmap see
+[PROJECT.md](PROJECT.md) — read it before starting feature work, and update it
+(roadmap checkboxes, decision log, known limitations) when work lands.
+
+## What this is
+
+Talcum: a local-first markdown editor for long-form writing (novels). Tauri 2
+(Rust) backend + SvelteKit/Svelte 5 + CodeMirror 6 frontend. Linux is the
+primary target (WebKitGTK webview).
+
+## Commands
+
+```sh
+npm run tauri dev                      # run the app (Vite dev server + Rust)
+npm run check                          # svelte-check / TypeScript — must be 0 errors, 0 warnings
+npm run build                          # frontend production build
+(cd src-tauri && cargo test)           # backend unit tests
+(cd src-tauri && cargo clippy)         # lint — keep warning-free
+npm run tauri build                    # release bundles
+```
+
+Linux build deps (Fedora): `webkit2gtk4.1-devel libsoup3-devel javascriptcoregtk4.1-devel libappindicator-gtk3-devel`.
+
+Before calling work done: `npm run check`, `cargo test`, `cargo clippy` all clean.
+Rust changes require restarting `tauri dev` (frontend hot-reloads, backend doesn't).
+
+## Layout
+
+```text
+src-tauri/src/lib.rs        all Tauri commands, project format, atomic writes, spellcheck setup
+src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
+src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
+src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
+src/lib/wordcount.ts        word counting (must match Rust count_words)
+src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
+src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
+src/routes/+page.svelte     app state, autosave, project loading, binder operations, status bar
+src/app.css                 theme variables (light/dark via prefers-color-scheme)
+```
+
+## Conventions
+
+- **Data safety first.** All file writes go through `write_atomic`. Never delete
+  user files — move to `.trash/`. Validate any frontend-supplied file name with
+  `scene_path` (rejects separators, leading dots).
+- **Filesystem access only in Rust.** The frontend never touches the fs plugin;
+  add a Tauri command instead.
+- **Keep Rust and TS types in sync.** Rust structs use `#[serde(rename_all = "camelCase")]`;
+  update `src/lib/api.ts` alongside. New manifest fields need `#[serde(default)]`
+  so older projects still load; bump `version` only for breaking format changes.
+- **Word counting** is implemented twice (Rust `count_words`, TS `countWords`)
+  and must give identical results.
+- **Svelte 5 runes only** (`$state`, `$derived`, `$props`, `$effect`). Use
+  `class={[...]}`/object syntax, not deprecated `class:` directives. Pass
+  `$state.snapshot(x)` to `invoke`, not proxies.
+- **Child components don't mutate parent state**; they call callback props.
+- **CodeMirror:** never `dispatch` from inside an update listener — use
+  `EditorState.transactionExtender` or state fields. Extensions that toggle
+  at runtime go in a `Compartment`.
+- **Platform-specific Rust** behind `#[cfg(target_os = "...")]`; keep other
+  platforms compiling.
+- Match existing comment density: doc comments on commands and non-obvious
+  helpers, no narration.
+- Add unit tests in `lib.rs`'s `tests` module for backend logic (they use temp dirs).

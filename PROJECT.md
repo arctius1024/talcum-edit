@@ -1,0 +1,116 @@
+# Talcum — Project Plan
+
+Living document: vision, key decisions, and roadmap. Update it as work lands
+(tick roadmap items, add decisions to the log, record new open questions).
+
+## Vision
+
+A focused, local-first markdown editor for **long-form writing** — novels,
+non-fiction, screenplays-in-prose. Think Obsidian's openness and plain files,
+crossed with Scrivener's manuscript structure, without either's sprawl.
+
+### Principles
+
+1. **Never lose words.** Autosave, atomic writes, trash instead of delete,
+   snapshots. Data safety beats every other feature.
+2. **Plain, open files.** A project is a folder of markdown plus one JSON
+   manifest. Readable, diffable, git-friendly, usable without Talcum.
+3. **Writing first.** The editor is the product. Distraction-free by default;
+   structure and metadata stay out of the way until asked for.
+4. **Local and private.** No accounts, no cloud dependency, works offline.
+5. **Linux first, cross-platform capable.** Primary target is Linux; avoid
+   choices that would block macOS/Windows later.
+
+## Architecture (summary)
+
+- **Shell:** Tauri 2 (Rust backend, system webview — WebKitGTK on Linux).
+- **Frontend:** SvelteKit (SPA, static adapter) + Svelte 5 runes + TypeScript.
+- **Editor:** CodeMirror 6 with markdown language support.
+- **Backend responsibilities:** all filesystem access, project format,
+  word counting at open time, future search/export.
+
+### Project format (v1)
+
+```text
+my-novel/
+  talcum.json      { version, title, wordGoal, chapters: [{ id, title, scenes: [{ id, title, file, synopsis }] }] }
+  scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
+  .trash/          deleted scenes, prefixed with a unix timestamp
+```
+
+Scene file names are opaque ids so renames/reorders only touch the manifest.
+
+## Decision log
+
+| Date | Decision | Rationale |
+|---|---|---|
+| 2026-12-21 | Tauri 2 + web frontend over Flutter / egui / iced / Slint | Text editing quality (IME, spellcheck, selection, large docs) is the core of the app; mature web editors are far ahead of native-rendered toolkits. Tauri keeps binaries small vs Electron. |
+| 2026-12-21 | CodeMirror 6 (markdown source editing) over ProseMirror/TipTap (WYSIWYG) | Markdown-on-disk is a principle; CM6 is proven (Obsidian), virtualized for long docs, and supports live-preview-style decorations later. |
+| 2026-12-21 | Svelte 5 for UI | Small runtime, minimal boilerplate, good fit for a single-window app. |
+| 2026-12-21 | Chapters → scenes, two fixed levels | Matches how most novelists structure work; simpler than arbitrary trees. Revisit if parts/acts are needed. |
+| 2026-12-21 | Enable WebKitGTK native spellcheck via `webkit2gtk` crate | Off by default in WebKitGTK and not exposed by wry. Uses system enchant/hunspell dictionaries. Electron fallback no longer needed. |
+| 2026-12-21 | Atomic writes (temp file + fsync + rename) for all saves | Principle 1. |
+
+## Roadmap
+
+### Phase 0 — Scaffold ✅
+
+- [x] Tauri + SvelteKit + CodeMirror 6 skeleton
+- [x] Project open/create, manifest, scene files, trash
+- [x] Binder: chapters/scenes, add, rename, reorder (buttons), delete
+- [x] Autosave (debounced + on switch + on close), save status indicator
+- [x] Word counts: scene, chapter, project total, session delta
+- [x] Typewriter mode, hide-binder focus mode, keyboard shortcuts
+- [x] Native spellcheck on Linux
+
+### Phase 1 — Writing core
+
+- [ ] Project word-count goal editor (manifest field exists) + progress display
+- [ ] Session goal / daily target, persisted writing history (words per day)
+- [ ] Scene metadata: synopsis (field exists), status (draft/revised/final), POV, tags
+- [ ] Drag-and-drop reordering in the binder
+- [ ] Settings: font, size, line width, theme (light/dark/sepia), persisted
+- [ ] Focus mode: dim all but current paragraph/sentence
+- [ ] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
+- [ ] Per-project custom dictionary (character/place names) + language setting
+- [ ] Detect external changes to scene files (watcher) and reload/merge safely
+
+### Phase 2 — Safety & history
+
+- [ ] Scene snapshots (manual + automatic before big edits), compare & restore
+- [ ] Trash browser with restore
+- [ ] Optional automatic git commits / backup-to-folder on interval
+
+### Phase 3 — Navigation & research
+
+- [ ] Project-wide search & replace (Rust side, e.g. `tantivy` or simple scan)
+- [ ] Corkboard / outline view of synopses
+- [ ] Notes section (characters, places, research) separate from manuscript
+- [ ] `[[wiki-links]]` between notes and scenes, backlinks
+
+### Phase 4 — Output
+
+- [ ] Compile manuscript: choose chapters/scenes, separators, front matter
+- [ ] Export via Pandoc: DOCX (standard manuscript format), EPUB, PDF, single markdown
+- [ ] Import: existing markdown folder / single file split on headings
+
+### Phase 5 — Distribution
+
+- [ ] App icon and branding
+- [ ] AppImage and Flatpak (Flathub) packaging
+- [ ] CI builds (GitHub Actions) for Linux; macOS/Windows once tested
+
+## Known limitations / tech debt
+
+- Editor keeps an `EditorState` per opened scene for undo history; unbounded
+  for a session (fine for hundreds of scenes, revisit if memory grows).
+- No detection of external edits to scene files while open (last write wins).
+- Manifest is rewritten in full on every binder change.
+- Scene ordering moves are button-based only.
+- Spellcheck language derived from `LANG`; no UI to change it yet.
+
+## Open questions
+
+- Should parts/acts (a third level) be supported, or tags only?
+- Store per-project settings (dictionary, language, goals) in `talcum.json` or a separate `.talcum/` folder?
+- Live-preview vs pure source editing as the default?

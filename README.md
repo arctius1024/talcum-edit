@@ -1,0 +1,42 @@
+# Talcum
+
+A local-first markdown editor for long-form writing.
+
+Projects are plain folders — one markdown file per scene plus a `talcum.json`
+manifest for chapter/scene order — so your manuscript stays readable, diffable,
+and yours. Built with Tauri 2, Svelte 5, and CodeMirror 6.
+
+See [PROJECT.md](PROJECT.md) for the vision and roadmap.
+
+## Features (so far)
+
+- Chapter / scene binder with rename, reorder, and trash
+- Autosave with atomic writes
+- Scene, chapter, project, and session word counts
+- Typewriter mode and distraction-free (binder hidden) mode
+- Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux)
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+O` | Open / create project folder |
+| `Ctrl+S` | Save now |
+| `Ctrl+\` | Toggle binder |
+| `Ctrl+Shift+T` | Toggle typewriter mode |
+| `Ctrl+F` | Find / replace in scene |
+
+## Development
+
+Prerequisites: Rust (stable), Node.js, and the
+[Tauri Linux dependencies](https://tauri.app/start/prerequisites/#linux). On Fedora:
+
+```sh
+sudo dnf install webkit2gtk4.1-devel libsoup3-devel javascriptcoregtk4.1-devel libappindicator-gtk3-devel
+```
+
+```sh
+npm install
+npm run tauri dev      # run in development
+npm run tauri build    # build release bundles
+```
+
+Recommended editor setup: VS Code with the Svelte, Tauri, and rust-analyzer extensions.

@@ -8,6 +8,7 @@
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
+  import type { FocusUnit } from "#lib/focusMode.ts";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
@@ -29,6 +30,7 @@
   let today = $state(localDate());
   let showBinder = $state(true);
   let typewriter = $state(false);
+  let focusMode = $state(false);
   let showGoals = $state(false);
   let showInspector = $state(false);
   let showSettings = $state(false);
@@ -381,6 +383,9 @@
     } else if (e.shiftKey && e.key.toLowerCase() === "t") {
       e.preventDefault();
       typewriter = !typewriter;
+    } else if (e.shiftKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      focusMode = !focusMode;
     }
   }
 
@@ -451,7 +456,12 @@
     {/if}
 
     <main class={{ empty: !active }}>
-      <Editor bind:this={editor} onChange={onEdit} {typewriter} />
+      <Editor
+        bind:this={editor}
+        onChange={onEdit}
+        {typewriter}
+        focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
+      />
       {#if !active}
         <div class="empty-msg">Add a chapter to start writing.</div>
       {/if}
@@ -498,6 +508,7 @@
         {/if}
       </span>
       {#if typewriter}<span>typewriter</span>{/if}
+      {#if focusMode}<span title="Focus mode (Ctrl+Shift+F)">focus</span>{/if}
       <button
         class={["toggle", { on: showInspector }]}
         title="Scene details (Ctrl+Alt+I)"

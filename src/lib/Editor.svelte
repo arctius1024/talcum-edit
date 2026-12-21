@@ -7,13 +7,17 @@
   import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
   import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
   import { tags as t } from "@lezer/highlight";
+  import { focusMode, type FocusUnit } from "./focusMode.ts";
 
   let {
     onChange,
     typewriter = false,
+    focusUnit = null,
   }: {
     onChange: (text: string) => void;
     typewriter?: boolean;
+    /** Focus mode's unit, or null when focus mode is off. */
+    focusUnit?: FocusUnit | null;
   } = $props();
 
   let host: HTMLDivElement;
@@ -22,6 +26,7 @@
   // Per-scene editor state, so undo history and cursor survive switching scenes.
   const states = new Map<string, EditorState>();
   const typewriterMode = new Compartment();
+  const focusCompartment = new Compartment();
 
   const proseHighlight = HighlightStyle.define([
     { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
@@ -88,6 +93,7 @@
       placeholder("Begin…"),
       theme,
       typewriterMode.of(typewriter ? typewriterExt : []),
+      focusCompartment.of(focusUnit ? focusMode(focusUnit) : []),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) onChange(u.state.doc.toString());
       }),
@@ -104,8 +110,8 @@
       state = EditorState.create({ doc: text, extensions: extensions() });
     }
     view.setState(state);
-    // The cached state may predate a typewriter toggle.
-    view.dispatch({ effects: typewriterMode.reconfigure(typewriter ? typewriterExt : []) });
+    // The cached state may predate a typewriter or focus toggle.
+    view.dispatch({ effects: modeEffects() });
     view.focus();
   }
 
@@ -124,8 +130,15 @@
     view?.requestMeasure();
   }
 
+  function modeEffects() {
+    return [
+      typewriterMode.reconfigure(typewriter ? typewriterExt : []),
+      focusCompartment.reconfigure(focusUnit ? focusMode(focusUnit) : []),
+    ];
+  }
+
   $effect(() => {
-    view?.dispatch({ effects: typewriterMode.reconfigure(typewriter ? typewriterExt : []) });
+    view?.dispatch({ effects: modeEffects() });
   });
 
   onMount(() => {

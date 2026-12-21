@@ -33,6 +33,8 @@ export interface Settings {
   fontSize: number;
   /** Maximum line width in em. */
   lineWidth: number;
+  /** What focus mode keeps undimmed: `paragraph` or `sentence`. */
+  focusUnit: string;
 }
 
 export interface Manifest {

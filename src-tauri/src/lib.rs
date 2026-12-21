@@ -104,6 +104,8 @@ struct Settings {
     font_size: u32,
     /// Maximum line width in em.
     line_width: u32,
+    /// What focus mode keeps undimmed: `paragraph` or `sentence`.
+    focus_unit: String,
 }
 
 impl Default for Settings {
@@ -113,6 +115,7 @@ impl Default for Settings {
             font: "serif".into(),
             font_size: 19,
             line_width: 40,
+            focus_unit: "paragraph".into(),
         }
     }
 }
@@ -473,6 +476,7 @@ mod tests {
         assert_eq!(m.settings.font_size, 22);
         assert_eq!(m.settings.font, "serif");
         assert_eq!(m.settings.line_width, 40);
+        assert_eq!(m.settings.focus_unit, "paragraph");
     }
 
     #[test]

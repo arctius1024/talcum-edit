@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import type { Settings } from "./api.ts";
   import { DEFAULT_SETTINGS, FONT_PRESETS, FONT_SIZE, LINE_WIDTH, THEMES, normalize } from "./settings.ts";
+  import { FOCUS_UNITS } from "./focusMode.ts";
 
   let {
     settings,
@@ -42,6 +43,26 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+{#snippet segmented(
+  legend: string,
+  name: string,
+  options: readonly string[],
+  current: string,
+  choose: (value: string) => void,
+)}
+  <fieldset>
+    <legend>{legend}</legend>
+    <div class="segmented">
+      {#each options as option (option)}
+        <label class={{ on: current === option }}>
+          <input type="radio" {name} value={option} checked={current === option} onchange={() => choose(option)} />
+          {option[0].toUpperCase() + option.slice(1)}
+        </label>
+      {/each}
+    </div>
+  </fieldset>
+{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={(e) => e.target === e.currentTarget && onClose()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" bind:this={panel}>
@@ -50,23 +71,7 @@
       <button class="close" title="Close (Esc)" onclick={onClose}>✕</button>
     </header>
 
-    <fieldset>
-      <legend>Theme</legend>
-      <div class="segmented">
-        {#each THEMES as theme (theme)}
-          <label class={{ on: s.theme === theme }}>
-            <input
-              type="radio"
-              name="theme"
-              value={theme}
-              checked={s.theme === theme}
-              onchange={() => onUpdate({ theme })}
-            />
-            {theme[0].toUpperCase() + theme.slice(1)}
-          </label>
-        {/each}
-      </div>
-    </fieldset>
+    {@render segmented("Theme", "theme", THEMES, s.theme, (theme) => onUpdate({ theme }))}
 
     <label class="field">
       Font
@@ -109,6 +114,10 @@
         oninput={(e) => onUpdate({ lineWidth: e.currentTarget.valueAsNumber })}
       />
     </label>
+
+    {@render segmented("Focus mode keeps undimmed", "focus-unit", FOCUS_UNITS, s.focusUnit, (focusUnit) =>
+      onUpdate({ focusUnit }),
+    )}
 
     <footer>
       <button

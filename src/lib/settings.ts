@@ -1,4 +1,5 @@
 import type { Settings } from "./api.ts";
+import { FOCUS_UNITS, type FocusUnit } from "./focusMode.ts";
 
 export const THEMES = ["system", "light", "dark", "sepia"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -13,7 +14,13 @@ export const FONT_PRESETS: Record<string, { label: string; stack: string }> = {
 export const FONT_SIZE = { min: 12, max: 32 };
 export const LINE_WIDTH = { min: 25, max: 80 };
 
-export const DEFAULT_SETTINGS: Settings = { theme: "system", font: "serif", fontSize: 19, lineWidth: 40 };
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  font: "serif",
+  fontSize: 19,
+  lineWidth: 40,
+  focusUnit: "paragraph",
+};
 
 const clamp = (n: number, { min, max }: { min: number; max: number }, fallback: number) =>
   Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : fallback;
@@ -26,6 +33,7 @@ export function normalize(s: Partial<Settings> | null | undefined): Settings {
     font: s?.font?.trim() || d.font,
     fontSize: clamp(s?.fontSize ?? d.fontSize, FONT_SIZE, d.fontSize),
     lineWidth: clamp(s?.lineWidth ?? d.lineWidth, LINE_WIDTH, d.lineWidth),
+    focusUnit: FOCUS_UNITS.includes(s?.focusUnit as FocusUnit) ? s!.focusUnit! : d.focusUnit,
   };
 }
 

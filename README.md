@@ -19,6 +19,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 
 | Shortcut | Action |
 |---|---|
+| `F1` | Show all keyboard shortcuts |
 | `Ctrl+O` | Open / create project folder |
 | `Ctrl+Shift+O` | Import a markdown manuscript (one chapter per `---`) into a new project |
 | `Ctrl+Shift+W` | Close project (back to the welcome screen; the next launch starts there too) |

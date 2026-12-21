@@ -1,0 +1,99 @@
+/**
+ * Every keyboard shortcut, in one place: the page dispatches app shortcuts
+ * through `matchShortcut`, and the F1 dialog lists this table. Editor entries
+ * (no `id`) are handled by CodeMirror and listed for reference only.
+ */
+
+export type ShortcutId =
+  | "help"
+  | "open"
+  | "import"
+  | "close"
+  | "save"
+  | "settings"
+  | "binder"
+  | "inspector"
+  | "typewriter"
+  | "focus";
+
+export interface Shortcut {
+  id?: ShortcutId;
+  keys: string;
+  description: string;
+  group: "Project" | "View" | "Editor" | "Help";
+  matches?: (e: KeyboardEvent) => boolean;
+}
+
+/** Ctrl (Cmd on macOS) plus `key`, with exactly the given Shift/Alt state. */
+function ctrl(key: string, { shift = false, alt = false, code }: { shift?: boolean; alt?: boolean; code?: string } = {}) {
+  return (e: KeyboardEvent) =>
+    (e.ctrlKey || e.metaKey) &&
+    e.shiftKey === shift &&
+    e.altKey === alt &&
+    // Alt changes `key` on some layouts, so physical `code` is accepted too.
+    (e.key.toLowerCase() === key || e.code === code);
+}
+
+export const SHORTCUTS: Shortcut[] = [
+  { id: "help", keys: "F1", description: "Show this list of shortcuts", group: "Help", matches: (e) => e.key === "F1" },
+  { keys: "Esc", description: "Close a dialog or popup", group: "Help" },
+
+  { id: "open", keys: "Ctrl+O", description: "Open or create a project folder", group: "Project", matches: ctrl("o") },
+  {
+    id: "import",
+    keys: "Ctrl+Shift+O",
+    description: "Import a markdown manuscript into a new project",
+    group: "Project",
+    matches: ctrl("o", { shift: true }),
+  },
+  {
+    id: "close",
+    keys: "Ctrl+Shift+W",
+    description: "Close the project and return to the welcome screen",
+    group: "Project",
+    matches: ctrl("w", { shift: true }),
+  },
+  { id: "save", keys: "Ctrl+S", description: "Save now (autosave also runs as you type)", group: "Project", matches: ctrl("s") },
+  {
+    id: "settings",
+    keys: "Ctrl+,",
+    description: "Project settings: theme, font, spellcheck, dictionary",
+    group: "Project",
+    matches: ctrl(","),
+  },
+
+  { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder", group: "View", matches: ctrl("\\") },
+  {
+    id: "inspector",
+    keys: "Ctrl+Alt+I",
+    description: "Show or hide scene details (status, POV, tags, synopsis)",
+    group: "View",
+    matches: ctrl("i", { alt: true, code: "KeyI" }),
+  },
+  {
+    id: "typewriter",
+    keys: "Ctrl+Shift+T",
+    description: "Typewriter mode: keep the cursor line centred",
+    group: "View",
+    matches: ctrl("t", { shift: true }),
+  },
+  {
+    id: "focus",
+    keys: "Ctrl+Shift+F",
+    description: "Focus mode: dim all but the current paragraph or sentence",
+    group: "View",
+    matches: ctrl("f", { shift: true }),
+  },
+
+  { keys: "Ctrl+F", description: "Find and replace in the scene", group: "Editor" },
+  { keys: "Ctrl+G / F3", description: "Next match (add Shift for previous)", group: "Editor" },
+  { keys: "Ctrl+D", description: "Select the next occurrence of the selection", group: "Editor" },
+  { keys: "Ctrl+Alt+G", description: "Go to line", group: "Editor" },
+  { keys: "Ctrl+Z", description: "Undo", group: "Editor" },
+  { keys: "Ctrl+Y / Ctrl+Shift+Z", description: "Redo", group: "Editor" },
+];
+
+/** The app shortcut a keydown triggers, if any. */
+export function matchShortcut(e: KeyboardEvent): ShortcutId | null {
+  return SHORTCUTS.find((s) => s.matches?.(e))?.id ?? null;
+}

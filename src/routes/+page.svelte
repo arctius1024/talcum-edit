@@ -8,6 +8,8 @@
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
   import ImportDialog from "#lib/ImportDialog.svelte";
+  import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
+  import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
   import * as api from "#lib/api.ts";
@@ -35,6 +37,7 @@
   let showGoals = $state(false);
   let showInspector = $state(false);
   let showSettings = $state(false);
+  let showShortcuts = $state(false);
   /** A markdown file being imported, with its preview. */
   let importing = $state<{ source: string; preview: api.ImportPreview } | null>(null);
   let importBusy = $state(false);
@@ -557,36 +560,25 @@
 
   // ---- App lifecycle --------------------------------------------------------
 
+  // Keys and descriptions live in shortcuts.ts, which the F1 dialog lists.
+  const shortcutActions: Record<ShortcutId, () => void> = {
+    help: () => (showShortcuts = !showShortcuts),
+    open: chooseProject,
+    import: chooseImport,
+    close: closeProject,
+    save: flush,
+    settings: () => manifest && (showSettings = !showSettings),
+    binder: () => (showBinder = !showBinder),
+    inspector: () => (showInspector = !showInspector),
+    typewriter: () => (typewriter = !typewriter),
+    focus: () => (focusMode = !focusMode),
+  };
+
   function onKeydown(e: KeyboardEvent) {
-    if (!(e.ctrlKey || e.metaKey)) return;
-    if (e.key === "s") {
-      e.preventDefault();
-      flush();
-    } else if (e.shiftKey && e.key.toLowerCase() === "w") {
-      e.preventDefault();
-      closeProject();
-    } else if (e.shiftKey && e.key.toLowerCase() === "o") {
-      e.preventDefault();
-      chooseImport();
-    } else if (e.key === "o") {
-      e.preventDefault();
-      chooseProject();
-    } else if (e.key === "\\") {
-      e.preventDefault();
-      showBinder = !showBinder;
-    } else if (e.key === "," && manifest) {
-      e.preventDefault();
-      showSettings = !showSettings;
-    } else if (e.altKey && e.code === "KeyI") {
-      e.preventDefault();
-      showInspector = !showInspector;
-    } else if (e.shiftKey && e.key.toLowerCase() === "t") {
-      e.preventDefault();
-      typewriter = !typewriter;
-    } else if (e.shiftKey && e.key.toLowerCase() === "f") {
-      e.preventDefault();
-      focusMode = !focusMode;
-    }
+    const id = matchShortcut(e);
+    if (!id) return;
+    e.preventDefault();
+    shortcutActions[id]();
   }
 
   // Apply appearance settings whenever they change (defaults on the welcome screen).
@@ -661,6 +653,7 @@
         onOpenProject={chooseProject}
         onImport={chooseImport}
         onCloseProject={closeProject}
+        onShowShortcuts={() => (showShortcuts = true)}
       />
     {/if}
 
@@ -754,7 +747,12 @@
       <button onclick={chooseProject}>Open project folder…</button>
       <button onclick={chooseImport}>Import markdown file…</button>
     </div>
+    <p class="hint">Press <kbd>F1</kbd> for keyboard shortcuts.</p>
   </div>
+{/if}
+
+{#if showShortcuts}
+  <ShortcutsDialog onClose={() => (showShortcuts = false)} />
 {/if}
 
 {#if importing}
@@ -903,6 +901,20 @@
 
   .welcome p {
     color: var(--fg-muted);
+  }
+
+  .welcome .hint {
+    margin-top: 1.5rem;
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+  }
+
+  .welcome kbd {
+    padding: 0.05rem 0.35rem;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    font: inherit;
   }
 
   .welcome-actions {

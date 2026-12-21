@@ -21,6 +21,7 @@
     onOpenProject,
     onImport,
     onCloseProject,
+    onShowShortcuts,
   }: {
     manifest: Manifest;
     activeId: string | null;
@@ -42,6 +43,7 @@
     onOpenProject: () => void;
     onImport: () => void;
     onCloseProject: () => void;
+    onShowShortcuts: () => void;
   } = $props();
 
   let menuOpen = $state(false);
@@ -204,6 +206,7 @@
           <button role="menuitem" onclick={() => choose(onCloseProject)}>
             Close project <kbd>Ctrl+Shift+W</kbd>
           </button>
+          <button role="menuitem" onclick={() => choose(onShowShortcuts)}>Keyboard shortcuts <kbd>F1</kbd></button>
         </div>
       {/if}
     </div>

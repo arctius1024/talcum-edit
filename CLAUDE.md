@@ -47,6 +47,8 @@ src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/ImportDialog.svelte    import preview (chapters, word check) before choosing a folder
+src/lib/shortcuts.ts        every keyboard shortcut (keys, description, matcher); drives the F1 dialog
+src/lib/ShortcutsDialog.svelte F1 shortcut reference
 src/routes/+page.svelte     app state, autosave, project loading, binder operations, status bar
 src/app.css                 theme variables; light default, dark/sepia via :root[data-theme]
 ```
@@ -71,6 +73,9 @@ src/app.css                 theme variables; light default, dark/sepia via :root
 - **SvelteKit 3:** config lives in `sveltekit({...})` in `vite.config.js` (no
   `svelte.config.js`). Import shared code via `#lib/...` (package.json
   `imports`), not `$lib`, with explicit `.ts` extensions (`#lib/api.ts`).
+- **Keyboard shortcuts** are defined only in `src/lib/shortcuts.ts` (the
+  page dispatches through `matchShortcut`, the F1 dialog lists the table).
+  Add new ones there, and to the README table.
 - **Child components don't mutate parent state**; they call callback props.
 - **CodeMirror:** never `dispatch` from inside an update listener — use
   `EditorState.transactionExtender` or state fields. Extensions that toggle

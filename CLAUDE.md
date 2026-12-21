@@ -55,6 +55,9 @@ src/app.css                 theme variables (light/dark via prefers-color-scheme
 - **Svelte 5 runes only** (`$state`, `$derived`, `$props`, `$effect`). Use
   `class={[...]}`/object syntax, not deprecated `class:` directives. Pass
   `$state.snapshot(x)` to `invoke`, not proxies.
+- **SvelteKit 3:** config lives in `sveltekit({...})` in `vite.config.js` (no
+  `svelte.config.js`). Import shared code via `#lib/...` (package.json
+  `imports`), not `$lib`, with explicit `.ts` extensions (`#lib/api.ts`).
 - **Child components don't mutate parent state**; they call callback props.
 - **CodeMirror:** never `dispatch` from inside an update listener — use
   `EditorState.transactionExtender` or state fields. Extensions that toggle

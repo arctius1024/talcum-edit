@@ -2,11 +2,11 @@
   import { onMount, tick } from "svelte";
   import { ask, message, open } from "@tauri-apps/plugin-dialog";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import Binder from "$lib/Binder.svelte";
-  import Editor from "$lib/Editor.svelte";
-  import * as api from "$lib/api";
-  import type { Manifest } from "$lib/api";
-  import { countWords } from "$lib/wordcount";
+  import Binder from "#lib/Binder.svelte";
+  import Editor from "#lib/Editor.svelte";
+  import * as api from "#lib/api.ts";
+  import type { Manifest } from "#lib/api.ts";
+  import { countWords } from "#lib/wordcount.ts";
 
   const LAST_PROJECT_KEY = "talcum.lastProject";
   const SAVE_DELAY_MS = 800;

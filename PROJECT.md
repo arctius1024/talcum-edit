@@ -82,6 +82,58 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Per-project custom dictionary (character/place names) + language setting
 - [x] Detect external changes to scene files (watcher) and reload/merge safely
 
+### Phase 1.5 — Import an existing manuscript (next)
+
+- [ ] Import a single markdown file (e.g. an Obsidian manuscript) into a new
+  project, one chapter per `---` section
+
+Plan:
+
+- **The source file is never modified.** It is opened read-only, once per
+  preview/import; nothing is written outside the new project folder.
+- **Splitting.** Parse with `pulldown-cmark` (offset iterator, YAML metadata
+  blocks enabled). Chapter boundaries are top-level thematic breaks written
+  with `-` (`---`, `- - -`); because these come from a real CommonMark parser,
+  `---` inside fenced code, setext heading underlines (`Title` + `---` on the
+  next line) and front matter never split. `***` / `___` breaks stay in the
+  text. Each chapter is the exact source text between boundaries (byte for
+  byte), trimmed of surrounding blank lines; empty sections (e.g. a trailing
+  `---`) are skipped. A file with no separators becomes one chapter.
+- **Chapters and scenes.** One scene per chapter ("Scene 1"). Further splitting
+  is done in Talcum afterwards.
+- **Titles.** If a chapter's first non-blank line is a heading (ATX or setext,
+  any level), its plain text becomes the chapter title (`# *The* Storm` →
+  "The Storm") and the heading plus following blank lines are removed from the
+  scene. Otherwise "Chapter N", with the text untouched.
+- **Front matter** (YAML at the very top) is not a chapter. It is saved verbatim
+  to `.talcum/import/front-matter.yml`; a `title:` field becomes the project
+  title, else the file name without `.md`.
+- **Provenance.** `.talcum/import/source.json` records the source path, size,
+  content hash and import time, for traceability and a possible re-import later.
+- **Nothing lost, checked before writing.** The preview verifies that every
+  word of the source is accounted for (scene text + removed titles + front
+  matter) and refuses to import on a mismatch.
+- **Target folder** must be new or empty (never mixes into an existing folder or
+  project). Scene files and dictionary/history files are written first and
+  `talcum.json` last, so an interrupted import never looks like a valid project.
+- **Obsidian syntax** (`[[links]]`, `![[embeds]]`, callouts, `%%comments%%`,
+  `==highlights==`) is kept verbatim. Embedded attachments are not copied; the
+  preview warns how many embeds were found.
+- **Line endings** are kept on import; the editor saves `\n` from then on.
+- **Commands.** `preview_import(source)` → project title, chapters (title, word
+  count, first line), source word count, warnings. `import_markdown(source,
+  target, title)` re-parses the source itself (never trusts chunks from the
+  frontend) and returns the new project root.
+- **UI.** "Import markdown file…" on the welcome screen and via `Ctrl+Shift+O`:
+  pick the `.md` file → preview dialog (editable project title, chapter list
+  with word counts, totals, warnings) → choose a new/empty destination folder →
+  import and open the project.
+- **Tests** (fixtures in temp dirs): front matter; setext heading vs separator;
+  `---` in fenced code; `***` kept in text; leading/trailing/consecutive
+  separators; no separators; CRLF; empty file; titled vs untitled chapters;
+  byte-for-byte accounting of the source; non-empty target refused; source
+  file hash unchanged after import.
+
 ### Phase 2 — Safety & history
 
 - [ ] Scene snapshots (manual + automatic before big edits), compare & restore
@@ -99,7 +151,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 
 - [ ] Compile manuscript: choose chapters/scenes, separators, front matter
 - [ ] Export via Pandoc: DOCX (standard manuscript format), EPUB, PDF, single markdown
-- [ ] Import: existing markdown folder / single file split on headings
+- [ ] Import: existing markdown folder, or a single file split on headings (beyond the Phase 1.5 `---` importer)
 
 ### Phase 5 — Distribution
 

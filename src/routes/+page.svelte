@@ -294,6 +294,22 @@
     await persistManifest();
   }
 
+  async function dropChapter(from: number, to: number) {
+    const chapters = manifest!.chapters;
+    if (to === from || to === from + 1) return;
+    const [chapter] = chapters.splice(from, 1);
+    chapters.splice(to > from ? to - 1 : to, 0, chapter);
+    await persistManifest();
+  }
+
+  async function dropScene(fromCi: number, fromSi: number, toCi: number, toSi: number) {
+    const chapters = manifest!.chapters;
+    if (fromCi === toCi && (toSi === fromSi || toSi === fromSi + 1)) return;
+    const [scene] = chapters[fromCi].scenes.splice(fromSi, 1);
+    chapters[toCi].scenes.splice(fromCi === toCi && toSi > fromSi ? toSi - 1 : toSi, 0, scene);
+    await persistManifest();
+  }
+
   async function trash(sceneIds: string[]) {
     if (!root || !manifest) return;
     const wasActive = activeId !== null && sceneIds.includes(activeId);
@@ -405,6 +421,8 @@
         onRenameScene={renameScene}
         onMoveChapter={moveChapter}
         onMoveScene={moveScene}
+        onDropChapter={dropChapter}
+        onDropScene={dropScene}
         onDeleteChapter={deleteChapter}
         onDeleteScene={deleteScene}
       />

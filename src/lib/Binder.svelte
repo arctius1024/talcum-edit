@@ -14,6 +14,8 @@
     onRenameScene,
     onMoveChapter,
     onMoveScene,
+    onDropChapter,
+    onDropScene,
     onDeleteChapter,
     onDeleteScene,
   }: {
@@ -28,6 +30,10 @@
     onRenameScene: (ci: number, si: number, title: string) => void;
     onMoveChapter: (ci: number, delta: number) => void;
     onMoveScene: (ci: number, si: number, delta: number) => void;
+    /** Moves chapter `from` to sit before chapter `to` (indices before the move; `to` may equal the count). */
+    onDropChapter: (from: number, to: number) => void;
+    /** Moves a scene to sit before scene `toSi` of chapter `toCi` (indices before the move; `toSi` may equal the count). */
+    onDropScene: (fromCi: number, fromSi: number, toCi: number, toSi: number) => void;
     onDeleteChapter: (ci: number) => void;
     onDeleteScene: (ci: number, si: number) => void;
   } = $props();
@@ -55,6 +61,73 @@
     else if (e.key === "Escape") editingId = null;
   }
 
+  // ---- Drag and drop --------------------------------------------------------
+
+  type Drag = { kind: "scene"; ci: number; si: number } | { kind: "chapter"; ci: number };
+  /** An insertion point: before scene `si` of chapter `ci`, or before chapter `ci`. */
+  type Drop = Drag;
+
+  let drag = $state<Drag | null>(null);
+  let drop = $state<Drop | null>(null);
+  let nav: HTMLElement;
+
+  function startDrag(e: DragEvent, d: Drag) {
+    e.stopPropagation(); // a scene's dragstart would otherwise also start its chapter's
+    drag = d;
+    if (e.dataTransfer) {
+      e.dataTransfer.setData("text/plain", ""); // WebKit won't start a drag without data
+      e.dataTransfer.effectAllowed = "move";
+    }
+  }
+
+  function endDrag() {
+    drag = null;
+    drop = null;
+  }
+
+  /** Whether the pointer is in the lower half of the element handling the event. */
+  function lowerHalf(e: DragEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return e.clientY > r.top + r.height / 2;
+  }
+
+  function isNoop(d: Drag, t: Drop) {
+    if (d.kind === "scene" && t.kind === "scene") {
+      return t.ci === d.ci && (t.si === d.si || t.si === d.si + 1);
+    }
+    return d.kind !== t.kind || t.ci === d.ci || t.ci === d.ci + 1;
+  }
+
+  /** Accepts the drag over the current element, marking `target` unless dropping there changes nothing. */
+  function offer(e: DragEvent, target: Drop) {
+    if (!drag || drag.kind !== target.kind) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    drop = isNoop(drag, target) ? null : target;
+  }
+
+  /** Chapter drags drop before/after the chapter; scene drags onto its header drop first in it. */
+  function chapterDragover(e: DragEvent, ci: number) {
+    if (drag?.kind === "chapter") offer(e, { kind: "chapter", ci: lowerHalf(e) ? ci + 1 : ci });
+    else if ((e.target as Element).closest(".chapter-row")) offer(e, { kind: "scene", ci, si: 0 });
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    const d = drag;
+    const t = drop;
+    endDrag();
+    if (d?.kind === "scene" && t?.kind === "scene") onDropScene(d.ci, d.si, t.ci, t.si);
+    else if (d?.kind === "chapter" && t?.kind === "chapter") onDropChapter(d.ci, t.ci);
+  }
+
+  function onDragleave(e: DragEvent) {
+    if (!nav.contains(e.relatedTarget as Node | null)) drop = null;
+  }
+
+  const sceneDropAt = (ci: number, si: number) => drop?.kind === "scene" && drop.ci === ci && drop.si === si;
+  const chapterDropAt = (ci: number) => drop?.kind === "chapter" && drop.ci === ci;
+
   const chapterWords = (ci: number) =>
     manifest.chapters[ci].scenes.reduce((sum, s) => sum + (counts[s.file] ?? 0), 0);
 </script>
@@ -70,7 +143,7 @@
   />
 {/snippet}
 
-<nav class="binder">
+<nav class="binder" bind:this={nav} ondrop={onDrop} ondragleave={onDragleave}>
   <header>
     {#if editingId === "project"}
       {@render renamer(onRenameProject)}
@@ -83,8 +156,21 @@
 
   <ol class="chapters">
     {#each manifest.chapters as chapter, ci (chapter.id)}
-      <li class="chapter">
-        <div class="row chapter-row">
+      <li
+        class={[
+          "chapter",
+          {
+            dragging: drag?.kind === "chapter" && drag.ci === ci,
+            "drop-before": chapterDropAt(ci),
+            "drop-after": ci === manifest.chapters.length - 1 && chapterDropAt(ci + 1),
+          },
+        ]}
+        draggable={editingId === null}
+        ondragstart={(e) => startDrag(e, { kind: "chapter", ci })}
+        ondragend={endDrag}
+        ondragover={(e) => chapterDragover(e, ci)}
+      >
+        <div class={["row chapter-row", { "drop-after": chapter.scenes.length === 0 && sceneDropAt(ci, 0) }]}>
           {#if editingId === chapter.id}
             {@render renamer((t) => onRenameChapter(ci, t))}
           {:else}
@@ -103,8 +189,23 @@
 
         <ol class="scenes">
           {#each chapter.scenes as scene, si (scene.id)}
-            <li>
-              <div class={["row scene-row", { active: scene.id === activeId }]}>
+            <li
+              class={{ dragging: drag?.kind === "scene" && drag.ci === ci && drag.si === si }}
+              draggable={editingId === null}
+              ondragstart={(e) => startDrag(e, { kind: "scene", ci, si })}
+              ondragend={endDrag}
+              ondragover={(e) => offer(e, { kind: "scene", ci, si: lowerHalf(e) ? si + 1 : si })}
+            >
+              <div
+                class={[
+                  "row scene-row",
+                  {
+                    active: scene.id === activeId,
+                    "drop-before": sceneDropAt(ci, si),
+                    "drop-after": si === chapter.scenes.length - 1 && sceneDropAt(ci, si + 1),
+                  },
+                ]}
+              >
                 {#if editingId === scene.id}
                   {@render renamer((t) => onRenameScene(ci, si, t))}
                 {:else}
@@ -221,6 +322,18 @@
   .status.final {
     border-color: var(--accent);
     background: var(--accent);
+  }
+
+  .dragging {
+    opacity: 0.4;
+  }
+
+  .drop-before {
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+
+  .drop-after {
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 
   .count {

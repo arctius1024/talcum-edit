@@ -71,7 +71,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Project word-count goal editor (manifest field exists) + progress display
 - [x] Session goal / daily target, persisted writing history (words per day)
 - [x] Scene metadata: synopsis (field exists), status (draft/revised/final), POV, tags
-- [ ] Drag-and-drop reordering in the binder
+- [x] Drag-and-drop reordering in the binder
 - [ ] Settings: font, size, line width, theme (light/dark/sepia), persisted
 - [ ] Focus mode: dim all but current paragraph/sentence
 - [ ] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
@@ -109,7 +109,6 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
   for a session (fine for hundreds of scenes, revisit if memory grows).
 - No detection of external edits to scene files while open (last write wins).
 - Manifest is rewritten in full on every binder change.
-- Scene ordering moves are button-based only.
 - Spellcheck language derived from `LANG`; no UI to change it yet.
 - Writing history counts words typed in Talcum (per-edit deltas), not external
   edits; days are keyed by the machine's local date at the time of typing.

@@ -5,6 +5,7 @@
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
+  import SceneInspector from "#lib/SceneInspector.svelte";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
@@ -27,6 +28,7 @@
   let showBinder = $state(true);
   let typewriter = $state(false);
   let showGoals = $state(false);
+  let showInspector = $state(false);
   let editor = $state<ReturnType<typeof Editor>>();
 
   const total = $derived(Object.values(counts).reduce((a, b) => a + b, 0));
@@ -34,6 +36,19 @@
   /** Fraction of `goal` reached, clamped to 0..1. */
   const progress = (value: number, goal: number) => Math.min(Math.max(value, 0) / goal, 1);
   const active = $derived(findScene(activeId));
+  const allScenes = $derived(manifest?.chapters.flatMap((c) => c.scenes) ?? []);
+  const povs = $derived(uniqueSorted(allScenes.map((s) => s.pov)));
+  const tags = $derived(uniqueSorted(allScenes.flatMap((s) => s.tags)));
+
+  /** Distinct non-blank values, compared case-insensitively, sorted. */
+  function uniqueSorted(values: string[]) {
+    const seen = new Map<string, string>();
+    for (const v of values) {
+      const t = v.trim();
+      if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }
 
   function findScene(id: string | null) {
     if (!manifest || !id) return null;
@@ -65,6 +80,7 @@
   async function flush() {
     clearTimeout(saveTimer);
     await flushScene();
+    await flushManifest();
     await flushHistory();
   }
 
@@ -117,7 +133,23 @@
     }
   }
 
+  let manifestTimer: ReturnType<typeof setTimeout> | undefined;
+  let manifestDirty = false;
+
+  /** Debounced manifest save, for edits made while typing (e.g. a synopsis). */
+  function scheduleManifestSave() {
+    manifestDirty = true;
+    clearTimeout(manifestTimer);
+    manifestTimer = setTimeout(flushManifest, SAVE_DELAY_MS);
+  }
+
+  async function flushManifest() {
+    if (manifestDirty) await persistManifest();
+  }
+
   async function persistManifest() {
+    clearTimeout(manifestTimer);
+    manifestDirty = false;
     if (!root || !manifest) return;
     try {
       await api.saveManifest(root, $state.snapshot(manifest));
@@ -217,6 +249,12 @@
     await persistManifest();
   }
 
+  function updateScene(patch: Partial<api.SceneMeta>) {
+    if (!active) return;
+    Object.assign(active.scene, patch);
+    scheduleManifestSave();
+  }
+
   async function renameChapter(ci: number, title: string) {
     manifest!.chapters[ci].title = title;
     await persistManifest();
@@ -307,6 +345,9 @@
     } else if (e.key === "\\") {
       e.preventDefault();
       showBinder = !showBinder;
+    } else if (e.altKey && e.code === "KeyI") {
+      e.preventDefault();
+      showInspector = !showInspector;
     } else if (e.shiftKey && e.key.toLowerCase() === "t") {
       e.preventDefault();
       typewriter = !typewriter;
@@ -345,7 +386,12 @@
 {/snippet}
 
 {#if root && manifest}
-  <div class={["app", { "no-binder": !showBinder }]}>
+  <div
+    class="app"
+    style:grid-template-columns={[showBinder && "260px", "1fr", showInspector && active && "300px"]
+      .filter(Boolean)
+      .join(" ")}
+  >
     {#if showBinder}
       <Binder
         {manifest}
@@ -370,6 +416,20 @@
         <div class="empty-msg">Add a chapter to start writing.</div>
       {/if}
     </main>
+
+    {#if showInspector && active}
+      {#key active.scene.id}
+        <SceneInspector
+          scene={active.scene}
+          chapterTitle={active.chapter.title}
+          words={counts[active.scene.file] ?? 0}
+          {povs}
+          {tags}
+          onUpdate={updateScene}
+          onClose={() => (showInspector = false)}
+        />
+      {/key}
+    {/if}
 
     <footer class="status">
       <span class="scene-name">
@@ -398,6 +458,13 @@
         {/if}
       </span>
       {#if typewriter}<span>typewriter</span>{/if}
+      <button
+        class={["toggle", { on: showInspector }]}
+        title="Scene details (Ctrl+Alt+I)"
+        onclick={() => (showInspector = !showInspector)}
+      >
+        details
+      </button>
       <span class="save {saveStatus}" title={saveStatus === "error" ? saveError : saveStatus}>●</span>
     </footer>
   </div>
@@ -412,13 +479,8 @@
 <style>
   .app {
     display: grid;
-    grid-template-columns: 260px 1fr;
     grid-template-rows: 1fr auto;
     height: 100vh;
-  }
-
-  .app.no-binder {
-    grid-template-columns: 1fr;
   }
 
   main {
@@ -497,6 +559,20 @@
 
   .stat .bar.done {
     background: #6a9a5b;
+  }
+
+  .toggle {
+    padding: 0.1rem 0.3rem;
+    border-radius: 3px;
+  }
+
+  .toggle:hover {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  }
+
+  .toggle.on {
+    color: var(--accent);
   }
 
   .history-error {

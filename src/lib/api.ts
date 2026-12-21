@@ -1,11 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export const SCENE_STATUSES = ["draft", "revised", "final"] as const;
+export type SceneStatus = (typeof SCENE_STATUSES)[number];
+
 export interface Scene {
   id: string;
   title: string;
   file: string;
   synopsis: string;
+  status: SceneStatus;
+  /** Point-of-view character. */
+  pov: string;
+  tags: string[];
 }
+
+/** The user-editable metadata fields of a scene. */
+export type SceneMeta = Pick<Scene, "synopsis" | "status" | "pov" | "tags">;
 
 export interface Chapter {
   id: string;

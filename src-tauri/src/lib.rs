@@ -30,6 +30,15 @@ fn err(e: impl Display) -> String {
     e.to_string()
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Default, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum SceneStatus {
+    #[default]
+    Draft,
+    Revised,
+    Final,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Scene {
@@ -38,6 +47,13 @@ struct Scene {
     file: String,
     #[serde(default)]
     synopsis: String,
+    #[serde(default)]
+    status: SceneStatus,
+    /// Point-of-view character.
+    #[serde(default)]
+    pov: String,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -150,6 +166,9 @@ fn create_scene_file(root: &Path, title: &str) -> CmdResult<Scene> {
         title: title.to_string(),
         file,
         synopsis: String::new(),
+        status: SceneStatus::default(),
+        pov: String::new(),
+        tags: Vec::new(),
     })
 }
 
@@ -413,6 +432,22 @@ mod tests {
             (m.word_goal, m.daily_goal, m.session_goal),
             (None, None, None)
         );
+    }
+
+    #[test]
+    fn loads_scene_without_metadata_and_round_trips_it() {
+        let json = r#"{"id":"a","title":"S","file":"a.md"}"#;
+        let scene: Scene = serde_json::from_str(json).unwrap();
+        assert_eq!(scene.status, SceneStatus::Draft);
+        assert!(scene.pov.is_empty() && scene.tags.is_empty() && scene.synopsis.is_empty());
+
+        let json =
+            r#"{"id":"a","title":"S","file":"a.md","status":"revised","pov":"Ann","tags":["x"]}"#;
+        let scene: Scene = serde_json::from_str(json).unwrap();
+        let out = serde_json::to_value(&scene).unwrap();
+        assert_eq!(out["status"], "revised");
+        assert_eq!(out["pov"], "Ann");
+        assert_eq!(out["tags"][0], "x");
     }
 
     #[test]

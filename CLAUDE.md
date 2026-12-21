@@ -38,6 +38,7 @@ src/lib/history.ts          local-date keys, streak/total helpers for writing hi
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
 src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
+src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/routes/+page.svelte     app state, autosave, project loading, binder operations, status bar
 src/app.css                 theme variables (light/dark via prefers-color-scheme)
 ```

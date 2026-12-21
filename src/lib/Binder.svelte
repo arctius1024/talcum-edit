@@ -108,6 +108,7 @@
                 {#if editingId === scene.id}
                   {@render renamer((t) => onRenameScene(ci, si, t))}
                 {:else}
+                  <span class={["status", scene.status]} title={scene.status}></span>
                   <button
                     class="title"
                     onclick={() => onSelect(scene.id)}
@@ -201,6 +202,25 @@
     white-space: nowrap;
     text-align: left;
     padding: 0;
+  }
+
+  .status {
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-right: 0.2rem;
+    border-radius: 50%;
+    border: 1.5px solid var(--fg-muted);
+  }
+
+  .status.revised {
+    border-color: var(--accent);
+    background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
+  }
+
+  .status.final {
+    border-color: var(--accent);
+    background: var(--accent);
   }
 
   .count {

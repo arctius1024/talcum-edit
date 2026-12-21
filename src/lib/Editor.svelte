@@ -138,7 +138,10 @@
   }
 
   $effect(() => {
-    view?.dispatch({ effects: modeEffects() });
+    // Build the effects first: this reads the props even before the view
+    // exists, so the effect is subscribed to them from its first run.
+    const effects = modeEffects();
+    view?.dispatch({ effects });
   });
 
   onMount(() => {

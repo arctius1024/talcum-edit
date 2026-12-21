@@ -18,6 +18,9 @@
     onDropScene,
     onDeleteChapter,
     onDeleteScene,
+    onOpenProject,
+    onImport,
+    onCloseProject,
   }: {
     manifest: Manifest;
     activeId: string | null;
@@ -36,7 +39,35 @@
     onDropScene: (fromCi: number, fromSi: number, toCi: number, toSi: number) => void;
     onDeleteChapter: (ci: number) => void;
     onDeleteScene: (ci: number, si: number) => void;
+    onOpenProject: () => void;
+    onImport: () => void;
+    onCloseProject: () => void;
   } = $props();
+
+  let menuOpen = $state(false);
+  let menu = $state<HTMLElement>();
+  /** Viewport position of the open menu; fixed so the binder's scrolling doesn't clip it. */
+  let menuAt = $state({ top: 0, left: 0 });
+
+  function toggleMenu(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menuAt = { top: r.bottom + 4, left: r.left };
+    menuOpen = !menuOpen;
+  }
+
+  /** Closes the project menu, then runs `action`. */
+  function choose(action: () => void) {
+    menuOpen = false;
+    action();
+  }
+
+  function onWindowPointerdown(e: PointerEvent) {
+    if (menuOpen && !menu?.contains(e.target as Node)) menuOpen = false;
+  }
+
+  function onWindowKeydown(e: KeyboardEvent) {
+    if (menuOpen && e.key === "Escape") menuOpen = false;
+  }
 
   // Id of the item being renamed ("project", a chapter id or a scene id).
   let editingId = $state<string | null>(null);
@@ -143,6 +174,8 @@
   />
 {/snippet}
 
+<svelte:window onpointerdown={onWindowPointerdown} onkeydown={onWindowKeydown} />
+
 <nav class="binder" bind:this={nav} ondrop={onDrop} ondragleave={onDragleave}>
   <header>
     {#if editingId === "project"}
@@ -152,6 +185,28 @@
         {manifest.title}
       </h1>
     {/if}
+    <div class="menu" bind:this={menu}>
+      <button
+        class="menu-toggle"
+        title="Project menu"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onclick={toggleMenu}
+      >
+        ⋯
+      </button>
+      {#if menuOpen}
+        <div class="menu-items" role="menu" style:top="{menuAt.top}px" style:left="{menuAt.left}px">
+          <button role="menuitem" onclick={() => choose(onOpenProject)}>Open project… <kbd>Ctrl+O</kbd></button>
+          <button role="menuitem" onclick={() => choose(onImport)}>
+            Import markdown file… <kbd>Ctrl+Shift+O</kbd>
+          </button>
+          <button role="menuitem" onclick={() => choose(onCloseProject)}>
+            Close project <kbd>Ctrl+Shift+W</kbd>
+          </button>
+        </div>
+      {/if}
+    </div>
   </header>
 
   <ol class="chapters">
@@ -246,7 +301,69 @@
   }
 
   header {
-    padding: 0 0.5rem 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.25rem 0.75rem 0.5rem;
+  }
+
+  header h1 {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu {
+    position: relative;
+  }
+
+  .menu-toggle {
+    padding: 0 0.35rem;
+    border-radius: 3px;
+    color: var(--fg-muted);
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .menu-toggle:hover,
+  .menu-toggle[aria-expanded="true"] {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+  }
+
+  .menu-items {
+    position: fixed;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 15rem;
+    padding: 0.25rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+  }
+
+  .menu-items button {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 4px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .menu-items button:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
+  kbd {
+    font: inherit;
+    font-size: 0.75rem;
+    color: var(--fg-muted);
   }
 
   h1 {

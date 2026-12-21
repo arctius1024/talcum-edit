@@ -21,6 +21,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 |---|---|
 | `Ctrl+O` | Open / create project folder |
 | `Ctrl+Shift+O` | Import a markdown manuscript (one chapter per `---`) into a new project |
+| `Ctrl+Shift+W` | Close project (back to the welcome screen; the next launch starts there too) |
 | `Ctrl+S` | Save now |
 | `Ctrl+\` | Toggle binder |
 | `Ctrl+Shift+T` | Toggle typewriter mode |

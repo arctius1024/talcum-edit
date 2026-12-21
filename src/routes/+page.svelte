@@ -308,6 +308,21 @@
 
   // ---- Project & scene loading ---------------------------------------------
 
+  /** Saves everything and returns to the welcome screen; the next launch starts there too. */
+  async function closeProject() {
+    if (!root) return;
+    await flush();
+    localStorage.removeItem(LAST_PROJECT_KEY);
+    root = null;
+    manifest = null;
+    activeId = null;
+    counts = {};
+    history = {};
+    dictionary = [];
+    showGoals = showInspector = showSettings = false;
+    await getCurrentWindow().setTitle("Talcum");
+  }
+
   async function loadProject(path: string) {
     await flush();
     let project: api.Project;
@@ -547,6 +562,9 @@
     if (e.key === "s") {
       e.preventDefault();
       flush();
+    } else if (e.shiftKey && e.key.toLowerCase() === "w") {
+      e.preventDefault();
+      closeProject();
     } else if (e.shiftKey && e.key.toLowerCase() === "o") {
       e.preventDefault();
       chooseImport();
@@ -640,6 +658,9 @@
         onDropScene={dropScene}
         onDeleteChapter={deleteChapter}
         onDeleteScene={deleteScene}
+        onOpenProject={chooseProject}
+        onImport={chooseImport}
+        onCloseProject={closeProject}
       />
     {/if}
 

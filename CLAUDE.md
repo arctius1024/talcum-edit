@@ -37,6 +37,7 @@ src/lib/wordcount.ts        word counting (must match Rust count_words)
 src/lib/history.ts          local-date keys, streak/total helpers for writing history
 src/lib/settings.ts         appearance settings: defaults, validation, applying to the document
 src/lib/focusMode.ts        CodeMirror plugin dimming text outside the current paragraph/sentence
+src/lib/livePreview.ts      CodeMirror plugin hiding markdown syntax off the cursor line
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
 src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats

@@ -8,16 +8,20 @@
   import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
   import { tags as t } from "@lezer/highlight";
   import { focusMode, type FocusUnit } from "./focusMode.ts";
+  import { livePreview } from "./livePreview.ts";
 
   let {
     onChange,
     typewriter = false,
     focusUnit = null,
+    preview = true,
   }: {
     onChange: (text: string) => void;
     typewriter?: boolean;
     /** Focus mode's unit, or null when focus mode is off. */
     focusUnit?: FocusUnit | null;
+    /** Live preview: hide markdown syntax away from the cursor line. */
+    preview?: boolean;
   } = $props();
 
   let host: HTMLDivElement;
@@ -27,6 +31,7 @@
   const states = new Map<string, EditorState>();
   const typewriterMode = new Compartment();
   const focusCompartment = new Compartment();
+  const previewCompartment = new Compartment();
 
   const proseHighlight = HighlightStyle.define([
     { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
@@ -94,6 +99,7 @@
       theme,
       typewriterMode.of(typewriter ? typewriterExt : []),
       focusCompartment.of(focusUnit ? focusMode(focusUnit) : []),
+      previewCompartment.of(preview ? livePreview() : []),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) onChange(u.state.doc.toString());
       }),
@@ -110,7 +116,7 @@
       state = EditorState.create({ doc: text, extensions: extensions() });
     }
     view.setState(state);
-    // The cached state may predate a typewriter or focus toggle.
+    // The cached state may predate a mode or setting change.
     view.dispatch({ effects: modeEffects() });
     view.focus();
   }
@@ -134,6 +140,7 @@
     return [
       typewriterMode.reconfigure(typewriter ? typewriterExt : []),
       focusCompartment.reconfigure(focusUnit ? focusMode(focusUnit) : []),
+      previewCompartment.reconfigure(preview ? livePreview() : []),
     ];
   }
 

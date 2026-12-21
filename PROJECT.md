@@ -33,7 +33,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   .trash/          deleted scenes, prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
@@ -75,7 +75,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Drag-and-drop reordering in the binder
 - [x] Settings: font, size, line width, theme (light/dark/sepia), persisted (per project for now)
 - [x] Focus mode: dim all but current paragraph/sentence
-- [ ] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
+- [x] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
 - [ ] Per-project custom dictionary (character/place names) + language setting
 - [ ] Detect external changes to scene files (watcher) and reload/merge safely
 
@@ -113,6 +113,9 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - Spellcheck language derived from `LANG`; no UI to change it yet.
 - Focus mode's sentence detection is punctuation-based, so abbreviations
   ("Mr.", "e.g.") end a sentence early.
+- Live preview covers ATX headings, emphasis/strong/strikethrough, inline
+  code, blockquotes and inline links. Images, tables, reference links,
+  setext headings and fenced code still show raw syntax.
 - Writing history counts words typed in Talcum (per-edit deltas), not external
   edits; days are keyed by the machine's local date at the time of typing.
 

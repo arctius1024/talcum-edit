@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 19,
   lineWidth: 40,
   focusUnit: "paragraph",
+  livePreview: true,
 };
 
 const clamp = (n: number, { min, max }: { min: number; max: number }, fallback: number) =>
@@ -34,6 +35,7 @@ export function normalize(s: Partial<Settings> | null | undefined): Settings {
     fontSize: clamp(s?.fontSize ?? d.fontSize, FONT_SIZE, d.fontSize),
     lineWidth: clamp(s?.lineWidth ?? d.lineWidth, LINE_WIDTH, d.lineWidth),
     focusUnit: FOCUS_UNITS.includes(s?.focusUnit as FocusUnit) ? s!.focusUnit! : d.focusUnit,
+    livePreview: typeof s?.livePreview === "boolean" ? s.livePreview : d.livePreview,
   };
 }
 

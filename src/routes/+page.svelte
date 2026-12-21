@@ -461,6 +461,7 @@
         onChange={onEdit}
         {typewriter}
         focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
+        preview={manifest.settings.livePreview}
       />
       {#if !active}
         <div class="empty-msg">Add a chapter to start writing.</div>

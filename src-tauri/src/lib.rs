@@ -106,6 +106,8 @@ struct Settings {
     line_width: u32,
     /// What focus mode keeps undimmed: `paragraph` or `sentence`.
     focus_unit: String,
+    /// Hide markdown syntax away from the cursor line.
+    live_preview: bool,
 }
 
 impl Default for Settings {
@@ -116,6 +118,7 @@ impl Default for Settings {
             font_size: 19,
             line_width: 40,
             focus_unit: "paragraph".into(),
+            live_preview: true,
         }
     }
 }
@@ -477,6 +480,7 @@ mod tests {
         assert_eq!(m.settings.font, "serif");
         assert_eq!(m.settings.line_width, 40);
         assert_eq!(m.settings.focus_unit, "paragraph");
+        assert!(m.settings.live_preview);
     }
 
     #[test]

@@ -35,6 +35,8 @@ export interface Settings {
   lineWidth: number;
   /** What focus mode keeps undimmed: `paragraph` or `sentence`. */
   focusUnit: string;
+  /** Hide markdown syntax away from the cursor line. */
+  livePreview: boolean;
 }
 
 export interface Manifest {

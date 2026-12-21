@@ -115,6 +115,14 @@
       />
     </label>
 
+    <label class="check">
+      <input type="checkbox" checked={s.livePreview} onchange={(e) => onUpdate({ livePreview: e.currentTarget.checked })} />
+      <span>
+        Live preview
+        <small>Hide markdown syntax except on the line you're editing</small>
+      </span>
+    </label>
+
     {@render segmented("Focus mode keeps undimmed", "focus-unit", FOCUS_UNITS, s.focusUnit, (focusUnit) =>
       onUpdate({ focusUnit }),
     )}
@@ -264,7 +272,20 @@
     border-color: var(--accent);
   }
 
-  input[type="range"] {
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    cursor: pointer;
+  }
+
+  .check small {
+    display: block;
+    color: var(--fg-muted);
+  }
+
+  input[type="range"],
+  input[type="checkbox"] {
     accent-color: var(--accent);
   }
 

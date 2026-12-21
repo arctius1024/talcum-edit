@@ -55,6 +55,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Per-project data split: small settings (goals, language) in `talcum.json`; growing data (writing history, custom dictionary) in `.talcum/` | Keeps the manifest small and its diffs meaningful, since it is rewritten on every binder change. |
 | 2026-12-21 | Appearance settings (theme, font, size, line width) stored per project in `talcum.json` for now | Simplest first step; an app-wide defaults/override layer is a planned follow-up. Values are free-form strings/numbers validated by the frontend so a manifest never fails to load over a setting. |
 | 2026-12-21 | Per-project dictionary via Enchant redirection: `ENCHANT_CONFIG_DIR` points at a per-process temp folder whose word list is rebuilt from the project's words plus the user's global list | Keeps native WebKitGTK spellcheck (underlines, suggestions). Enchant 2.8 reads the word list on each dictionary request, so resetting the webview's languages reloads it; an open dictionary only picks up additions. "Learn Spelling" words are synced back into the project. Linux-only; other platforms will need their own approach (or an own-spellchecker, e.g. `spellbook`). |
+| 2026-12-21 | External changes: `notify` watcher on `scenes/` + content hashes of what Talcum last read/wrote; saves refused on mismatch | Hashes (not mtimes) make Talcum's own atomic writes invisible to the watcher and catch changes that race a save. Conflicts keep both versions: the user picks one and the other is stashed in `.trash/`, honouring "never lose words" without a line-level merge. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -79,7 +80,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 - [x] Focus mode: dim all but current paragraph/sentence
 - [x] Live-preview markdown (hide markers off the cursor line, Obsidian-style)
 - [x] Per-project custom dictionary (character/place names) + language setting
-- [ ] Detect external changes to scene files (watcher) and reload/merge safely
+- [x] Detect external changes to scene files (watcher) and reload/merge safely
 
 ### Phase 2 — Safety & history
 
@@ -110,7 +111,10 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 
 - Editor keeps an `EditorState` per opened scene for undo history; unbounded
   for a session (fine for hundreds of scenes, revisit if memory grows).
-- No detection of external edits to scene files while open (last write wins).
+- External edits to `talcum.json` are not detected (Talcum's next manifest
+  save wins). Scene files are watched.
+- Scene conflicts are resolved by keeping one version (the other goes to
+  `.trash/`), not by merging line by line.
 - Manifest is rewritten in full on every binder change.
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).

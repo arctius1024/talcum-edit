@@ -31,6 +31,7 @@ Rust changes require restarting `tauri dev` (frontend hot-reloads, backend doesn
 ```text
 src-tauri/src/lib.rs        Tauri commands, project format, atomic writes, app setup
 src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchant redirection, Linux)
+src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
@@ -52,7 +53,9 @@ src/app.css                 theme variables; light default, dark/sepia via :root
 
 - **Data safety first.** All file writes go through `write_atomic`. Never delete
   user files — move to `.trash/`. Validate any frontend-supplied file name with
-  `scene_path` (rejects separators, leading dots).
+  `scene_path` (rejects separators, leading dots). Scene reads/writes go
+  through `read_scene_text` / `SceneWatch::write` so external-change
+  detection knows what Talcum itself wrote.
 - **Filesystem access only in Rust.** The frontend never touches the fs plugin;
   add a Tauri command instead.
 - **Keep Rust and TS types in sync.** Rust structs use `#[serde(rename_all = "camelCase")]`;

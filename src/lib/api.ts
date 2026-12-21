@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export const SCENE_STATUSES = ["draft", "revised", "final"] as const;
 export type SceneStatus = (typeof SCENE_STATUSES)[number];
@@ -76,8 +77,36 @@ export const saveManifest = (root: string, manifest: Manifest) =>
 export const readScene = (root: string, file: string) =>
   invoke<string>("read_scene", { root, file });
 
-export const writeScene = (root: string, file: string, content: string) =>
-  invoke<void>("write_scene", { root, file, content });
+/**
+ * Saves a scene. Rejects with a conflict error (see `isConflict`) if the file
+ * changed on disk since Talcum last read or wrote it, unless `force` is set.
+ */
+export const writeScene = (root: string, file: string, content: string, force = false) =>
+  invoke<void>("write_scene", { root, file, content, force });
+
+/** Whether a `writeScene` rejection means the file changed on disk. */
+export const isConflict = (e: unknown) => String(e).startsWith("conflict:");
+
+/** Keeps a version of a scene in `.trash/` as `<stamp>-<scene>.<label>.md`. */
+export const stashVersion = (root: string, file: string, content: string, label: string) =>
+  invoke<void>("stash_version", { root, file, content, label });
+
+export interface SceneChanged {
+  root: string;
+  file: string;
+  /** Word count of the new contents, or null if the file was deleted. */
+  words: number | null;
+}
+
+/** Starts watching the project's scene files, replacing any previous watch. */
+export const watchProject = (root: string) => invoke<void>("watch_project", { root });
+
+/**
+ * Calls `handler` when a scene file changes outside Talcum. One save can
+ * produce several events; the last reflects the final contents.
+ */
+export const onSceneChanged = (handler: (change: SceneChanged) => void) =>
+  listen<SceneChanged>("scene-changed", (e) => handler(e.payload));
 
 export const newScene = (root: string, title: string) =>
   invoke<Scene>("new_scene", { root, title });

@@ -11,6 +11,9 @@
 //! ```
 
 mod spell;
+mod watch;
+
+use watch::SceneWatch;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -262,26 +265,52 @@ fn save_manifest(root: String, manifest: Manifest) -> CmdResult<()> {
     write_manifest(Path::new(&root), &manifest)
 }
 
-#[tauri::command]
-fn read_scene(root: String, file: String) -> CmdResult<String> {
-    let path = scene_path(Path::new(&root), &file)?;
-    match fs::read_to_string(&path) {
-        Ok(text) => Ok(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+/// Reads a scene (empty if missing), recording what was read for change detection.
+fn read_scene_text(watch: &SceneWatch, root: &Path, file: &str) -> CmdResult<String> {
+    match fs::read_to_string(scene_path(root, file)?) {
+        Ok(text) => {
+            watch.note_read(root, file, Some(text.as_bytes()));
+            Ok(text)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            watch.note_read(root, file, None);
+            Ok(String::new())
+        }
         Err(e) => Err(err(e)),
     }
 }
 
 #[tauri::command]
-fn write_scene(root: String, file: String, content: String) -> CmdResult<()> {
-    write_atomic(&scene_path(Path::new(&root), &file)?, content.as_bytes())
+fn read_scene(watch: tauri::State<SceneWatch>, root: String, file: String) -> CmdResult<String> {
+    read_scene_text(&watch, Path::new(&root), &file)
+}
+
+/// Saves a scene. Fails with a `conflict:` error if the file changed on disk
+/// since Talcum last read or wrote it, unless `force` is set.
+#[tauri::command]
+fn write_scene(
+    watch: tauri::State<SceneWatch>,
+    root: String,
+    file: String,
+    content: String,
+    force: Option<bool>,
+) -> CmdResult<()> {
+    watch.write(
+        Path::new(&root),
+        &file,
+        content.as_bytes(),
+        force.unwrap_or(false),
+    )
 }
 
 /// Creates an empty scene file and returns its manifest entry. The caller is
 /// responsible for inserting it into the manifest and saving.
 #[tauri::command]
-fn new_scene(root: String, title: String) -> CmdResult<Scene> {
-    create_scene_file(Path::new(&root), &title)
+fn new_scene(watch: tauri::State<SceneWatch>, root: String, title: String) -> CmdResult<Scene> {
+    let root = Path::new(&root);
+    let scene = create_scene_file(root, &title)?;
+    watch.note_read(root, &scene.file, Some(b""));
+    Ok(scene)
 }
 
 #[tauri::command]
@@ -337,21 +366,64 @@ fn record_words(root: String, date: String, words: i64) -> CmdResult<DayStats> {
     Ok(result)
 }
 
-/// Moves a scene file into `.trash/` rather than deleting it.
-#[tauri::command]
-fn trash_scene(root: String, file: String) -> CmdResult<()> {
-    let root_path = Path::new(&root);
-    let src = scene_path(root_path, &file)?;
+fn trash_dir(root: &Path) -> CmdResult<PathBuf> {
+    let trash = root.join(TRASH_DIR);
+    fs::create_dir_all(&trash).map_err(err)?;
+    Ok(trash)
+}
+
+fn unix_stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn trash_scene_file(watch: &SceneWatch, root: &Path, file: &str) -> CmdResult<()> {
+    let src = scene_path(root, file)?;
     if !src.exists() {
         return Ok(());
     }
-    let trash = root_path.join(TRASH_DIR);
-    fs::create_dir_all(&trash).map_err(err)?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    fs::rename(&src, trash.join(format!("{stamp}-{file}"))).map_err(err)
+    let dest = trash_dir(root)?.join(format!("{}-{file}", unix_stamp()));
+    // Recorded first so the watcher doesn't report our own removal.
+    let previous = watch.note_removed(root, file);
+    let result = fs::rename(&src, dest).map_err(err);
+    if result.is_err() {
+        watch.restore(root, file, previous);
+    }
+    result
+}
+
+/// Moves a scene file into `.trash/` rather than deleting it.
+#[tauri::command]
+fn trash_scene(watch: tauri::State<SceneWatch>, root: String, file: String) -> CmdResult<()> {
+    trash_scene_file(&watch, Path::new(&root), &file)
+}
+
+/// Saves `content` to `.trash/<stamp>-<scene>.<label>.md`, e.g. to keep the
+/// version not chosen when resolving a conflict. Never overwrites a file.
+#[tauri::command]
+fn stash_version(root: String, file: String, content: String, label: String) -> CmdResult<()> {
+    let root = Path::new(&root);
+    scene_path(root, &file)?;
+    if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("invalid label: {label:?}"));
+    }
+    let trash = trash_dir(root)?;
+    let stem = file.strip_suffix(".md").unwrap_or(&file);
+    let stamp = unix_stamp();
+    for n in 0.. {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let path = trash.join(format!("{stamp}-{stem}.{label}{suffix}.md"));
+        if !path.exists() {
+            return write_atomic(&path, content.as_bytes());
+        }
+    }
+    unreachable!()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -362,6 +434,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(spell_state)
+        .manage(SceneWatch::default())
         .setup(|app| {
             spell::enable_on_startup(app);
             Ok(())
@@ -374,6 +447,8 @@ pub fn run() {
             new_scene,
             generate_id,
             trash_scene,
+            stash_version,
+            watch::watch_project,
             read_history,
             record_words,
             spell::spell_languages,
@@ -491,15 +566,27 @@ mod tests {
         let root = dir.to_string_lossy().into_owned();
         let project = open_project(root.clone()).unwrap();
         let file = project.manifest.chapters[0].scenes[0].file.clone();
-        write_scene(root.clone(), file.clone(), "Hello there world".into()).unwrap();
+        let watch = SceneWatch::default();
+        watch
+            .write(&dir, &file, b"Hello there world", false)
+            .unwrap();
         assert_eq!(
-            read_scene(root.clone(), file.clone()).unwrap(),
+            read_scene_text(&watch, &dir, &file).unwrap(),
             "Hello there world"
         );
         let reopened = open_project(root.clone()).unwrap();
         assert_eq!(reopened.word_counts[&file], 3);
-        trash_scene(root, file.clone()).unwrap();
+        trash_scene_file(&watch, &dir, &file).unwrap();
         assert!(!dir.join(SCENES_DIR).join(&file).exists());
+
+        stash_version(root.clone(), file.clone(), "kept".into(), "mine".into()).unwrap();
+        stash_version(root.clone(), file.clone(), "kept too".into(), "mine".into()).unwrap();
+        let stashed = fs::read_dir(dir.join(TRASH_DIR)).unwrap().count();
+        assert_eq!(
+            stashed, 3,
+            "trashed scene + two stashed versions, none overwritten"
+        );
+        assert!(stash_version(root, file, "x".into(), "../x".into()).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 }

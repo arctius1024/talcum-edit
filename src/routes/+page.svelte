@@ -102,10 +102,115 @@
       await api.writeScene(p.root, p.file, p.text);
       if (!pending) saveStatus = "saved";
     } catch (e) {
+      if (api.isConflict(e)) return resolveConflict(p);
       pending ??= p;
       saveStatus = "error";
       saveError = String(e);
     }
+  }
+
+  // ---- External changes -----------------------------------------------------
+
+  let notice = $state("");
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Shows a transient message in the status bar. */
+  function notify(text: string) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = ""), 8000);
+  }
+
+  function sceneByFile(file: string) {
+    return allScenes.find((s) => s.file === file) ?? null;
+  }
+
+  /** Shows a version from disk: reloads the open scene, or drops a cached one. */
+  function showDiskVersion(file: string, text: string) {
+    counts[file] = countWords(text);
+    const scene = sceneByFile(file);
+    if (scene) editor?.replace(scene.id, text);
+  }
+
+  // Conflicts are resolved one at a time.
+  let resolving: Promise<void> = Promise.resolve();
+
+  /**
+   * A save was refused because the file changed on disk. Asks which version
+   * to keep; the other is stashed in `.trash/`, so no words are lost.
+   */
+  function resolveConflict(p: { root: string; file: string; text: string }) {
+    resolving = resolving.then(async () => {
+      // Typing may have continued; the newest unsaved text is "mine".
+      if (pending?.root === p.root && pending.file === p.file) {
+        p = pending;
+        pending = null;
+      }
+      saveStatus = "pending";
+      const title = sceneByFile(p.file)?.title ?? p.file;
+      const keepMine = await ask(
+        `“${title}” was changed outside Talcum while you had unsaved edits.\n\n` +
+          "Keep your version, or load the one on disk? The other version is kept in the project's .trash folder.",
+        { title: "Scene changed on disk", kind: "warning", okLabel: "Keep mine", cancelLabel: "Load from disk" },
+      );
+      try {
+        const disk = await api.readScene(p.root, p.file);
+        if (keepMine) {
+          await api.stashVersion(p.root, p.file, disk, "disk");
+          await api.writeScene(p.root, p.file, p.text, true);
+        } else {
+          await api.stashVersion(p.root, p.file, p.text, "mine");
+          if (p.root === root) showDiskVersion(p.file, disk);
+        }
+        if (!pending) saveStatus = "saved";
+      } catch (e) {
+        pending ??= p;
+        saveStatus = "error";
+        saveError = String(e);
+      }
+    });
+    return resolving;
+  }
+
+  const changeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** One external save emits several events; act on the last per file. */
+  function onSceneChanged(change: api.SceneChanged) {
+    if (change.root !== root) return;
+    clearTimeout(changeTimers.get(change.file));
+    changeTimers.set(
+      change.file,
+      setTimeout(() => {
+        changeTimers.delete(change.file);
+        handleExternalChange(change);
+      }, 300),
+    );
+  }
+
+  async function handleExternalChange({ root: changedRoot, file, words }: api.SceneChanged) {
+    await resolving;
+    const scene = sceneByFile(file);
+    if (changedRoot !== root || !scene) return; // project switched, or not one of our scenes
+    if (scene.id !== activeId) {
+      counts[file] = words ?? 0;
+      editor?.forget(scene.id);
+      return;
+    }
+    if (words === null) {
+      // Deleted while open: write the editor's text straight back.
+      pending = { root: changedRoot, file, text: editor?.text() ?? "" };
+      await flush();
+      notify(`“${scene.title}” was deleted outside Talcum and has been restored.`);
+      return;
+    }
+    if (pending?.file === file) {
+      await flush(); // refused as a conflict, which asks which version to keep
+      return;
+    }
+    const text = await api.readScene(changedRoot, file);
+    if (text === editor?.text()) return; // already showing it (e.g. a resolved conflict)
+    showDiskVersion(file, text);
+    notify(`Reloaded “${scene.title}”: it was changed outside Talcum.`);
   }
 
   // ---- Writing history ------------------------------------------------------
@@ -231,6 +336,7 @@
       return [];
     });
     await activateSpellcheck();
+    await api.watchProject(project.root).catch((e) => console.warn("watch:", e));
     activeId = null;
     showGoals = false;
     showSettings = false;
@@ -440,6 +546,7 @@
       (l) => (spell = l),
       (e) => console.warn("spellcheck:", e),
     );
+    const unlistenChanges = api.onSceneChanged(onSceneChanged);
     const unwatchTheme = onSystemThemeChange(() => applySettings(manifest ? $state.snapshot(manifest.settings) : null));
     const last = localStorage.getItem(LAST_PROJECT_KEY);
     if (last) loadProject(last);
@@ -448,6 +555,7 @@
     // Roll "today" over at midnight even if nothing is typed.
     const clock = setInterval(() => (today = localDate()), 60_000);
     return () => {
+      unlistenChanges.then((f) => f());
       unwatchTheme();
       clearInterval(clock);
       unlisten.then((f) => f());
@@ -528,7 +636,11 @@
 
     <footer class="status">
       <span class="scene-name">
-        {#if active}{active.chapter.title} › {active.scene.title}{/if}
+        {#if notice}
+          <span class="notice">{notice}</span>
+        {:else if active}
+          {active.chapter.title} › {active.scene.title}
+        {/if}
       </span>
       {#if active}
         <span>{(counts[active.scene.file] ?? 0).toLocaleString()} words</span>
@@ -681,6 +793,10 @@
   }
 
   .toggle.on {
+    color: var(--accent);
+  }
+
+  .notice {
     color: var(--accent);
   }
 

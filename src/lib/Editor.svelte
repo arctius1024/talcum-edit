@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { Compartment, EditorState } from "@codemirror/state";
+  import { Annotation, Compartment, EditorState } from "@codemirror/state";
   import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -29,6 +29,8 @@
   let currentKey: string | null = null;
   // Per-scene editor state, so undo history and cursor survive switching scenes.
   const states = new Map<string, EditorState>();
+  /** Marks transactions that load a version from disk, so they aren't reported as edits. */
+  const external = Annotation.define<boolean>();
   const typewriterMode = new Compartment();
   const focusCompartment = new Compartment();
   const previewCompartment = new Compartment();
@@ -101,7 +103,9 @@
       focusCompartment.of(focusUnit ? focusMode(focusUnit) : []),
       previewCompartment.of(preview ? livePreview() : []),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) onChange(u.state.doc.toString());
+        if (u.docChanged && !u.transactions.some((tr) => tr.annotation(external))) {
+          onChange(u.state.doc.toString());
+        }
       }),
     ];
   }
@@ -119,6 +123,29 @@
     // The cached state may predate a mode or setting change.
     view.dispatch({ effects: modeEffects() });
     view.focus();
+  }
+
+  /**
+   * Replaces a scene's text with a version from disk. For the open scene this
+   * is one undoable change (not reported via `onChange`); other scenes just
+   * drop their cached state so they reload next time.
+   */
+  export function replace(key: string, text: string) {
+    if (key !== currentKey || !view) {
+      states.delete(key);
+      return;
+    }
+    const head = Math.min(view.state.selection.main.head, text.length);
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+      selection: { anchor: head },
+      annotations: external.of(true),
+    });
+  }
+
+  /** The open scene's current text. */
+  export function text() {
+    return view?.state.doc.toString() ?? "";
   }
 
   /** Drops cached state, e.g. after a scene is deleted. */

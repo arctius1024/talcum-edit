@@ -13,6 +13,7 @@ export type ShortcutId =
   | "snapshot"
   | "snapshots"
   | "settings"
+  | "search"
   | "binder"
   | "inspector"
   | "typewriter"
@@ -69,6 +70,13 @@ export const SHORTCUTS: Shortcut[] = [
     description: "Scene snapshots: compare with the current text and restore",
     group: "Project",
     matches: ctrl("h", { alt: true, code: "KeyH" }),
+  },
+  {
+    id: "search",
+    keys: "Ctrl+Alt+F",
+    description: "Search and replace in the whole project",
+    group: "Project",
+    matches: ctrl("f", { alt: true, code: "KeyF" }),
   },
   {
     id: "settings",

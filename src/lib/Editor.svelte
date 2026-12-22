@@ -176,6 +176,7 @@
       states.delete(key);
       return;
     }
+    text = text.replace(/\r\n?/g, "\n"); // as the editor stores it, so the cursor fits
     const head = Math.min(view.state.selection.main.head, text.length);
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: text },
@@ -199,6 +200,27 @@
   /** The open scene's current text. */
   export function text() {
     return view?.state.doc.toString() ?? "";
+  }
+
+  /** The selected text, if it is within one line. */
+  export function selectedLineText() {
+    const range = view?.state.selection.main;
+    const text = range ? view!.state.sliceDoc(range.from, range.to) : "";
+    return text.includes("\n") ? "" : text;
+  }
+
+  /** Selects `length` characters at a line (from 1) and column, scrolled to the middle. */
+  export function reveal(line: number, column: number, length: number) {
+    if (!view) return;
+    const { doc } = view.state;
+    const start = doc.line(Math.min(line, doc.lines));
+    const from = Math.min(start.from + column, start.to);
+    const to = Math.min(from + length, start.to);
+    view.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: "center" }),
+    });
+    view.focus();
   }
 
   /** Drops cached state, e.g. after a scene is deleted. */

@@ -35,6 +35,7 @@ src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
 src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
 src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore in place or to a new folder
+src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a replace
 src-tauri/src/import.rs     markdown manuscript importer (one chapter per `---`); never writes the source
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
@@ -48,6 +49,7 @@ src/lib/livePreview.ts      CodeMirror plugin hiding markdown syntax off the cur
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
 src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
+src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply

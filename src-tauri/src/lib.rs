@@ -12,6 +12,7 @@
 
 mod backup;
 mod import;
+mod search;
 mod snapshot;
 mod spell;
 mod trash;
@@ -200,6 +201,11 @@ fn write_atomic(path: &Path, contents: &[u8]) -> CmdResult<()> {
     fs::rename(&tmp, path).map_err(err)
 }
 
+fn load_manifest(root: &Path) -> CmdResult<Manifest> {
+    let text = fs::read_to_string(root.join(MANIFEST_FILE)).map_err(err)?;
+    serde_json::from_str(&text).map_err(|e| format!("{MANIFEST_FILE}: {e}"))
+}
+
 fn write_manifest(root: &Path, manifest: &Manifest) -> CmdResult<()> {
     let json = serde_json::to_string_pretty(manifest).map_err(err)?;
     write_atomic(&root.join(MANIFEST_FILE), json.as_bytes())
@@ -229,8 +235,7 @@ fn open_project(root: String) -> CmdResult<Project> {
 
     let manifest_path = root_path.join(MANIFEST_FILE);
     let manifest = if manifest_path.exists() {
-        let text = fs::read_to_string(&manifest_path).map_err(err)?;
-        serde_json::from_str(&text).map_err(|e| format!("{MANIFEST_FILE}: {e}"))?
+        load_manifest(root_path)?
     } else {
         let title = root_path
             .file_name()
@@ -444,6 +449,9 @@ pub fn run() {
             backup::restore_in_place,
             import::preview_import,
             import::import_markdown,
+            search::search_project,
+            search::replace_in_scenes,
+            search::undo_replace,
             snapshot::take_snapshot,
             snapshot::list_snapshots,
             snapshot::read_snapshot,

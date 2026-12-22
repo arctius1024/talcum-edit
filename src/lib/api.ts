@@ -261,8 +261,62 @@ export const previewImport = (source: string) => invoke<ImportPreview>("preview_
 export const importMarkdown = (source: string, target: string, title: string) =>
   invoke<string>("import_markdown", { source, target, title });
 
+export interface SearchQuery {
+  /** Literal text on a single line. */
+  text: string;
+  matchCase: boolean;
+  wholeWord: boolean;
+}
+
+export interface SearchMatch {
+  /** Line number, from 1. */
+  line: number;
+  /** Start within the line and length, in UTF-16 units. */
+  column: number;
+  length: number;
+  before: string;
+  text: string;
+  after: string;
+}
+
+export interface SceneMatches {
+  file: string;
+  /** All matches in the scene; `matches` may list fewer. */
+  count: number;
+  matches: SearchMatch[];
+}
+
+export interface ReplaceResult {
+  replaced: {
+    file: string;
+    count: number;
+    /** Word count of the scene's new text. */
+    words: number;
+    /** Id of the snapshot holding the text from before. */
+    snapshot: string;
+  }[];
+  /** Scenes left alone because of an error: [file, error]. */
+  failed: [string, string][];
+}
+
+/** Finds text in every scene, in manuscript order. */
+export const searchProject = (root: string, query: SearchQuery) =>
+  invoke<SceneMatches[]>("search_project", { root, query });
+
+/** Replaces every match in the scenes `files`, snapshotting each one first. */
+export const replaceInScenes = (root: string, query: SearchQuery, replacement: string, files: string[]) =>
+  invoke<ReplaceResult>("replace_in_scenes", { root, query, replacement, files });
+
+/** Undoes a replace made with the same query and replacement; scenes edited since are left alone. */
+export const undoReplace = (
+  root: string,
+  query: SearchQuery,
+  replacement: string,
+  scenes: { file: string; snapshot: string }[],
+) => invoke<ReplaceResult>("undo_replace", { root, query, replacement, scenes });
+
 /** Why a snapshot was taken: by hand, or automatically before a risky change. */
-export type SnapshotKind = "manual" | "session" | "deletion" | "restore" | "external";
+export type SnapshotKind = "manual" | "session" | "deletion" | "restore" | "external" | "replace";
 
 export interface Snapshot {
   /** Creation time in unix ms, `-n` suffixed on a clash. */

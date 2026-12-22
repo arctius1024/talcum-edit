@@ -17,7 +17,7 @@ use crate::trash::{SceneOrigin, trash_scene_file};
 use crate::watch::SceneWatch;
 use crate::{
     CmdResult, MANIFEST_FILE, META_DIR, Manifest, SCENES_DIR, TRASH_DIR, count_words, err,
-    scene_path, unix_stamp, write_atomic, write_manifest,
+    load_manifest, scene_path, unix_stamp, write_atomic, write_manifest,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -407,11 +407,6 @@ pub fn restore_backup(source: String, target: String) -> CmdResult<String> {
     }
     copy_project(&backup, dest)?;
     Ok(target)
-}
-
-fn load_manifest(root: &Path) -> CmdResult<Manifest> {
-    let text = fs::read_to_string(root.join(MANIFEST_FILE)).map_err(err)?;
-    serde_json::from_str(&text).map_err(|e| format!("{MANIFEST_FILE}: {e}"))
 }
 
 /// Puts the manuscript (title, chapters and scenes) back as it was in the

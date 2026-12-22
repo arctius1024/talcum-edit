@@ -62,6 +62,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Snapshot comparison uses `@codemirror/merge` side by side | Same editor stack; word-level highlighting and per-change revert allow restoring one passage rather than the whole scene. |
 | 2026-12-21 | Backups are dated full copies in a user-chosen folder, not git commits | Doesn't assume git is installed or understood, works with any drive or synced folder, and each backup is a complete project readable without Talcum. Git could be added later as a separate option. |
 | 2026-12-21 | Old backups are thinned out by real deletion | The one exception to "never delete": they are Talcum's own redundant copies and would otherwise grow without limit. Only dated folders beside a `talcum-backups.json` marker are ever removed. |
+| 2026-12-22 | Project search is a plain scan with the `regex` crate, not an index (`tantivy`) | A novel is a few MB, so a scan is fast enough, always current, and leaves nothing to keep in sync. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -245,10 +246,29 @@ Backups (done):
 
 ### Phase 3 — Navigation & research
 
-- [ ] Project-wide search & replace (Rust side, e.g. `tantivy` or simple scan)
+- [x] Project-wide search & replace
 - [ ] Corkboard / outline view of synopses
 - [ ] Notes section (characters, places, research) separate from manuscript
 - [ ] `[[wiki-links]]` between notes and scenes, backlinks
+
+Search & replace (done):
+
+- **Panel** (`Ctrl+Alt+F`, or the project menu) in the binder's place: results
+  by scene in manuscript order, headed "Ch 2 / Sc 3" (own titles are shown as
+  they are); clicking one opens the scene with the match selected. Searches as you type and again whenever something is saved.
+- **Matching.** Literal text on one line, over scene text only (not titles or
+  synopses), with "match case" and "whole word". Straight quotes also find
+  curly ones (`don't` finds `don’t`), unless the query is only punctuation.
+  At most 1000 matches are listed; all are counted and replaced.
+- **Replace** all (after confirming) or one scene's matches. Each scene gets a
+  `replace` snapshot first. Scenes that fail are reported, the rest proceed.
+- **Undo replace** covers the last replace while the project is open. A scene
+  edited since is left alone and reported; its snapshot is still there.
+- Replaced words don't count towards writing history.
+- **Commands.** `search_project(root, query)`; `replace_in_scenes(root, query,
+  replacement, files)`; `undo_replace(root, query, replacement, scenes)`.
+- **Tests:** case, whole word, Unicode and quotes; positions with CRLF and
+  emoji; order and cap; literal replacement; snapshots; undo; failures.
 
 ### Phase 4 — Output
 

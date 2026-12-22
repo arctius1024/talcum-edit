@@ -6,6 +6,7 @@
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
+  import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
   import ImportDialog from "#lib/ImportDialog.svelte";
   import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
@@ -48,6 +49,19 @@
   let showShortcuts = $state(false);
   let showTrash = $state(false);
   let showBackups = $state(false);
+  let showSearch = $state(false);
+  let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
+  let searchPanel = $state<ReturnType<typeof SearchPanel>>();
+  /** Bumped when scenes or the manifest change on disk, so an open search runs again. */
+  let contentRevision = $state(0);
+  /** A project-wide replace or its undo is running; the editor is locked meanwhile. */
+  let replacing = $state(false);
+  /** The last project-wide replace, for undoing it. */
+  let lastReplace = $state<{
+    query: api.SearchQuery;
+    replacement: string;
+    scenes: { file: string; snapshot: string }[];
+  } | null>(null);
   let backupsRunning = $state(0);
   let backupError = $state("");
   /** Outcome of the last successful backup or check, shown in the dialog. */
@@ -134,6 +148,7 @@
     saveStatus = "saving";
     try {
       await api.writeScene(p.root, p.file, p.text);
+      contentRevision++;
       if (!pending) saveStatus = "saved";
     } catch (e) {
       if (api.isConflict(e)) return resolveConflict(p);
@@ -188,6 +203,105 @@
     editor.restore(active.scene.id, text);
     snapshotText = text;
     notify(`Restored “${active.scene.title}”. Undo (Ctrl+Z) or the snapshot list can bring the previous text back.`);
+  }
+
+  // ---- Project search -----------------------------------------------------------
+
+  /** Opens the search panel (or focuses it), looking for the editor's selection if there is one. */
+  async function openSearch() {
+    if (!manifest) return;
+    const selected = editor?.selectedLineText();
+    if (selected?.trim()) search.text = selected;
+    if (!showSearch) await flush();
+    showSearch = true;
+    await tick();
+    searchPanel?.focus();
+  }
+
+  async function openMatch(file: string, match: api.SearchMatch) {
+    const scene = sceneByFile(file);
+    if (!scene) return;
+    await selectScene(scene.id);
+    if (activeId === scene.id) editor?.reveal(match.line, match.column, match.length);
+  }
+
+  /**
+   * Runs a replace (or its undo) on the saved scenes and shows the result.
+   * Like restoring, it doesn't count towards writing history.
+   */
+  async function changeScenes(run: (root: string) => Promise<api.ReplaceResult>): Promise<api.ReplaceResult | null> {
+    if (!root || replacing) return null;
+    const projectRoot = root;
+    replacing = true; // no typing until the new text is shown, or it would be lost
+    try {
+      await tick();
+      await flush();
+      if (pending) throw new Error("Your latest changes could not be saved, so nothing was replaced.");
+      const result = await run(projectRoot);
+      if (root !== projectRoot) return null;
+      for (const { file, words } of result.replaced) {
+        counts[file] = words;
+        const scene = sceneByFile(file);
+        if (!scene) continue;
+        if (scene.id === activeId) editor?.replace(scene.id, await api.readScene(projectRoot, file));
+        else editor?.forget(scene.id);
+      }
+      snapshotRevision++;
+      contentRevision++;
+      return result;
+    } catch (e) {
+      await message(e instanceof Error ? e.message : String(e), { title: "Could not replace", kind: "error" });
+      return null;
+    } finally {
+      replacing = false;
+    }
+  }
+
+  const describeReplaced = ({ replaced }: api.ReplaceResult) => {
+    const n = replaced.reduce((sum, r) => sum + r.count, 0);
+    return `${n.toLocaleString()} match${n === 1 ? "" : "es"} in ${replaced.length} scene${replaced.length === 1 ? "" : "s"}`;
+  };
+
+  async function reportFailures({ failed }: api.ReplaceResult) {
+    if (!failed.length) return;
+    const lines = failed.map(([file, error]) => `${sceneByFile(file)?.title ?? file}: ${error}`);
+    await message(lines.join("\n"), { title: "Some scenes were left as they were", kind: "warning" });
+  }
+
+  async function replaceMatches(scenes: api.SceneMatches[]) {
+    const { replacement, ...query } = $state.snapshot(search);
+    const count = scenes.reduce((n, s) => n + s.count, 0);
+    if (scenes.length > 1) {
+      const what = replacement ? `Replace “${query.text}” with “${replacement}”` : `Delete “${query.text}”`;
+      const confirmed = await ask(
+        `${what}: ${count.toLocaleString()} matches in ${scenes.length} scenes?\n\n` +
+          "A snapshot of each scene is taken first, and the replace can be undone from the search panel.",
+        { title: "Replace in project", kind: "warning", okLabel: "Replace", cancelLabel: "Cancel" },
+      );
+      if (!confirmed) return;
+    }
+    const files = scenes.map((s) => s.file);
+    const result = await changeScenes((r) => api.replaceInScenes(r, query, replacement, files));
+    if (!result) return;
+    if (result.replaced.length) {
+      lastReplace = {
+        query,
+        replacement,
+        scenes: result.replaced.map(({ file, snapshot }) => ({ file, snapshot })),
+      };
+      notify(`Replaced ${describeReplaced(result)}.`);
+    }
+    await reportFailures(result);
+  }
+
+  async function undoReplace() {
+    if (!lastReplace) return;
+    const { query, replacement, scenes } = $state.snapshot(lastReplace);
+    const result = await changeScenes((r) => api.undoReplace(r, query, replacement, scenes));
+    if (!result) return;
+    lastReplace = null;
+    if (result.replaced.length) notify(`Put back ${describeReplaced(result)}.`);
+    await reportFailures(result);
   }
 
   // ---- Backups ----------------------------------------------------------------
@@ -373,6 +487,7 @@
     await resolving;
     const scene = sceneByFile(file);
     if (changedRoot !== root || !scene) return; // project switched, or not one of our scenes
+    contentRevision++;
     if (scene.id !== activeId) {
       counts[file] = words ?? 0;
       editor?.forget(scene.id);
@@ -481,6 +596,7 @@
     if (!root || !manifest) return;
     try {
       await api.saveManifest(root, $state.snapshot(manifest));
+      contentRevision++;
     } catch (e) {
       await message(String(e), { title: "Could not save project", kind: "error" });
     }
@@ -502,7 +618,8 @@
     dictionary = [];
     sessionSnapshots = new Set();
     snapshotText = null;
-    showGoals = showInspector = showSettings = showTrash = showBackups = false;
+    showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = false;
+    lastReplace = null;
     backupError = backupStatus = "";
     await getCurrentWindow().setTitle("Talcum");
   }
@@ -558,6 +675,7 @@
     showTrash = false;
     showBackups = false;
     backupError = backupStatus = "";
+    lastReplace = null;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
@@ -812,6 +930,7 @@
     save: flush,
     snapshot: takeSnapshot,
     snapshots: toggleSnapshots,
+    search: openSearch,
     settings: () => manifest && (showSettings = !showSettings),
     binder: () => (showBinder = !showBinder),
     inspector: () => (showInspector = !showInspector),
@@ -880,11 +999,33 @@
 {#if root && manifest}
   <div
     class="app"
-    style:grid-template-columns={[showBinder && "260px", "1fr", showInspector && active && "300px"]
+    style:grid-template-columns={[showSearch ? "320px" : showBinder && "260px", "1fr", showInspector && active && "300px"]
       .filter(Boolean)
       .join(" ")}
   >
-    {#if showBinder}
+    {#if showSearch}
+      <SearchPanel
+        bind:this={searchPanel}
+        {root}
+        {search}
+        titles={Object.fromEntries(
+          manifest.chapters.flatMap((c) => c.scenes.map((s) => [s.file, { chapter: c.title, scene: s.title }])),
+        )}
+        revision={contentRevision}
+        busy={replacing}
+        undoLabel={lastReplace
+          ? `Undo replacing “${lastReplace.query.text}” with “${lastReplace.replacement}” in ${lastReplace.scenes.length} scene${lastReplace.scenes.length === 1 ? "" : "s"}`
+          : ""}
+        onUpdate={(patch) => Object.assign(search, patch)}
+        onOpen={openMatch}
+        onReplace={replaceMatches}
+        onUndo={undoReplace}
+        onClose={() => {
+          showSearch = false;
+          editor?.focus();
+        }}
+      />
+    {:else if showBinder}
       <Binder
         {manifest}
         {activeId}
@@ -904,13 +1045,14 @@
         onOpenProject={chooseProject}
         onImport={chooseImport}
         onCloseProject={closeProject}
+        onSearch={openSearch}
         onShowTrash={() => (showTrash = true)}
         onShowBackups={() => (showBackups = true)}
         onShowShortcuts={() => (showShortcuts = true)}
       />
     {/if}
 
-    <main class={{ empty: !active }}>
+    <main class={{ empty: !active }} inert={replacing}>
       <Editor
         bind:this={editor}
         onChange={onEdit}

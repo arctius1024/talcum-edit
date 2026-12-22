@@ -19,6 +19,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   compared side by side with the current text; restore the whole scene or single passages
 - Automatic backups (project menu → Backups…): dated plain copies in a folder you choose, made when
   you open and close the project and while you write; restore one in place or open it as a separate copy
+- Project-wide search and replace, with a snapshot of every changed scene and one-click undo
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
@@ -35,6 +36,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Shift+T` | Toggle typewriter mode |
 | `Ctrl+Shift+F` | Toggle focus mode (dim all but the current paragraph/sentence) |
 | `Ctrl+Alt+I` | Toggle scene details (status, POV, tags, synopsis) |
+| `Ctrl+Alt+F` | Search and replace in the whole project |
 | `Ctrl+,` | Project settings (theme, font, size, line width) |
 | `Ctrl+F` | Find / replace in scene |
 

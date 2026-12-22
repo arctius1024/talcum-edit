@@ -33,13 +33,15 @@ pub enum SnapshotKind {
     Restore,
     /// Before loading a version changed outside Talcum.
     External,
+    /// Before a project-wide replace.
+    Replace,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     /// File stem: creation time in unix ms, `-n` suffixed on a clash.
-    id: String,
+    pub id: String,
     /// Creation time in unix ms.
     created: u64,
     kind: SnapshotKind,

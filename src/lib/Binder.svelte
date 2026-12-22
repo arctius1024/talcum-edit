@@ -21,6 +21,7 @@
     onOpenProject,
     onImport,
     onCloseProject,
+    onSearch,
     onShowTrash,
     onShowBackups,
     onShowShortcuts,
@@ -45,6 +46,7 @@
     onOpenProject: () => void;
     onImport: () => void;
     onCloseProject: () => void;
+    onSearch: () => void;
     onShowTrash: () => void;
     onShowBackups: () => void;
     onShowShortcuts: () => void;
@@ -207,6 +209,7 @@
           <button role="menuitem" onclick={() => choose(onImport)}>
             Import markdown file… <kbd>Ctrl+Shift+O</kbd>
           </button>
+          <button role="menuitem" onclick={() => choose(onSearch)}>Search project… <kbd>Ctrl+Alt+F</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowTrash)}>Trash…</button>
           <button role="menuitem" onclick={() => choose(onShowBackups)}>Backups…</button>
           <button role="menuitem" onclick={() => choose(onCloseProject)}>

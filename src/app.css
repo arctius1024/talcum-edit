@@ -11,6 +11,11 @@
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
   --editor-font-size: 19px;
   --editor-line-width: 40em;
+  /* Snapshot comparison: removed (snapshot side) and added (current side) text. */
+  --diff-del: rgb(214 69 65 / 0.22);
+  --diff-ins: rgb(70 160 90 / 0.25);
+  --diff-del-line: rgb(214 69 65 / 0.06);
+  --diff-ins-line: rgb(70 160 90 / 0.07);
   color-scheme: light;
 }
 
@@ -23,6 +28,10 @@
   --accent: #d39a6a;
   --border: #36342f;
   --selection: #4a3e31;
+  --diff-del: rgb(240 100 90 / 0.3);
+  --diff-ins: rgb(100 200 120 / 0.28);
+  --diff-del-line: rgb(240 100 90 / 0.08);
+  --diff-ins-line: rgb(100 200 120 / 0.08);
   color-scheme: dark;
 }
 

@@ -32,11 +32,13 @@ Rust changes require restarting `tauri dev` (frontend hot-reloads, backend doesn
 src-tauri/src/lib.rs        Tauri commands, project format, atomic writes, app setup
 src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchant redirection, Linux)
 src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
+src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
 src-tauri/src/import.rs     markdown manuscript importer (one chapter per `---`); never writes the source
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
 src/lib/wordcount.ts        word counting (must match Rust count_words)
+src/lib/snapshots.ts        auto-snapshot policy (large deletion threshold), labels, time formatting
 src/lib/history.ts          local-date keys, streak/total helpers for writing history
 src/lib/settings.ts         appearance settings: defaults, validation, applying to the document
 src/lib/focusMode.ts        CodeMirror plugin dimming text outside the current paragraph/sentence
@@ -46,6 +48,7 @@ src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callb
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
+src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply
 src/lib/ImportDialog.svelte    import preview (chapters, word check) before choosing a folder
 src/lib/shortcuts.ts        every keyboard shortcut (keys, description, matcher); drives the F1 dialog
 src/lib/ShortcutsDialog.svelte F1 shortcut reference

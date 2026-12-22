@@ -38,6 +38,7 @@ my-novel/
   .trash/          deleted scenes, prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
   .talcum/dictionary.txt project spellcheck words, one per line (sorted, deduped)
+  .talcum/snapshots/<scene-stem>/<unix-ms>.md   scene snapshots (verbatim text) + index.json { version, snapshots: [{ id, created, kind, label, words }] }
 ```
 
 Scene file names are opaque ids so renames/reorders only touch the manifest.
@@ -57,6 +58,8 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Per-project dictionary via Enchant redirection: `ENCHANT_CONFIG_DIR` points at a per-process temp folder whose word list is rebuilt from the project's words plus the user's global list | Keeps native WebKitGTK spellcheck (underlines, suggestions). Enchant 2.8 reads the word list on each dictionary request, so resetting the webview's languages reloads it; an open dictionary only picks up additions. "Learn Spelling" words are synced back into the project. Linux-only; other platforms will need their own approach (or an own-spellchecker, e.g. `spellbook`). |
 | 2026-12-21 | External changes: `notify` watcher on `scenes/` + content hashes of what Talcum last read/wrote; saves refused on mismatch | Hashes (not mtimes) make Talcum's own atomic writes invisible to the watcher and catch changes that race a save. Conflicts keep both versions: the user picks one and the other is stashed in `.trash/`, honouring "never lose words" without a line-level merge. |
 | 2026-12-21 | Importer splits with `pulldown-cmark` but detects front matter itself | pulldown-cmark's YAML metadata option recognises a block after *any* `---` (no start-of-file check), which would swallow a chapter that begins right after a break. Front matter is only accepted at the top of the file and only if every line looks like YAML. |
+| 2026-12-21 | Snapshots are full plain-text copies in `.talcum/snapshots/`, not diffs or git objects | Scenes are small; full copies stay readable without Talcum and can't be corrupted by a broken delta chain. Automatic ones are deduplicated and capped (30 per scene, extras to `.trash/`). |
+| 2026-12-21 | Snapshot comparison uses `@codemirror/merge` side by side | Same editor stack; word-level highlighting and per-change revert allow restoring one passage rather than the whole scene. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -137,9 +140,42 @@ Plan:
 
 ### Phase 2 — Safety & history
 
-- [ ] Scene snapshots (manual + automatic before big edits), compare & restore
+- [x] Scene snapshots (manual + automatic before big edits), compare & restore
 - [ ] Trash browser with restore
 - [ ] Optional automatic git commits / backup-to-folder on interval
+
+Snapshots (done):
+
+- **Storage.** `.talcum/snapshots/<scene-stem>/<id>.md` holds the scene text
+  byte for byte (`id` is the creation time in unix ms, `-n` suffixed on a
+  clash). `index.json` beside them records `{ id, created, kind, label, words }`
+  per snapshot. Snapshot files are plain markdown, usable without Talcum; a
+  file missing from the index still lists (as manual, so it is never pruned).
+- **Kinds.** `manual` (`Ctrl+Alt+S` or the history dialog, optional label);
+  automatic: `session` (the text before the first edit of a scene after opening
+  the project), `deletion` (before one edit removes ≥ 50 words, or ≥ 20% of a
+  scene of ≥ 10 removed words — a big cut or a paste over a selection),
+  `restore` (before restoring a snapshot), `external` (before loading a version
+  changed on disk over the editor's text).
+- **Deduplication.** An automatic snapshot identical to the scene's newest
+  snapshot is skipped.
+- **Retention.** The 30 newest automatic snapshots per scene are kept; older
+  ones move to `.trash/` (never deleted). Manual snapshots are never pruned;
+  deleting one moves it to `.trash/`.
+- **Snapshots dialog** (`Ctrl+Alt+H`, or "snapshots" in the status bar):
+  snapshot list (time, kind, label, words) beside a side-by-side
+  `@codemirror/merge` view of the snapshot against the current text, with
+  word-level highlighting and per-change revert arrows. "Restore snapshot"
+  replaces the whole scene; "Apply" keeps the per-change reverts. Both take a
+  `restore` snapshot first and are a single undoable edit in the editor; they
+  don't count towards writing history.
+- **Commands.** `take_snapshot(root, file, content, kind, label)` →
+  the new snapshot or null if deduplicated; `list_snapshots(root, file)` newest
+  first; `read_snapshot(root, file, id)`; `trash_snapshot(root, file, id)`.
+  Ids and scene files are validated (no path escapes).
+- **Tests:** create/list/read; dedup of automatic but not manual; pruning
+  beyond the limit moves files to `.trash/` and spares manual ones; files
+  missing from the index; invalid ids rejected.
 
 ### Phase 3 — Navigation & research
 
@@ -176,6 +212,10 @@ Plan:
 - Live preview covers ATX headings, emphasis/strong/strikethrough, inline
   code, blockquotes and inline links. Images, tables, reference links,
   setext headings and fenced code still show raw syntax.
+- `external` snapshots are only taken for the open scene (Talcum doesn't
+  hold the previous text of other scenes changed on disk).
+- Restoring a snapshot doesn't count towards writing history, but undoing a
+  restore does (it looks like ordinary editing).
 - Writing history counts words typed in Talcum (per-edit deltas), not external
   edits; days are keyed by the machine's local date at the time of typing.
 

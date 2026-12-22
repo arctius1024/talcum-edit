@@ -169,3 +169,30 @@ export const previewImport = (source: string) => invoke<ImportPreview>("preview_
 /** Creates a project in `target` (new or empty) from `source`; returns its root. The source is never modified. */
 export const importMarkdown = (source: string, target: string, title: string) =>
   invoke<string>("import_markdown", { source, target, title });
+
+/** Why a snapshot was taken: by hand, or automatically before a risky change. */
+export type SnapshotKind = "manual" | "session" | "deletion" | "restore" | "external";
+
+export interface Snapshot {
+  /** Creation time in unix ms, `-n` suffixed on a clash. */
+  id: string;
+  /** Creation time in unix ms. */
+  created: number;
+  kind: SnapshotKind;
+  label: string;
+  words: number;
+}
+
+/** Saves `content` as a snapshot of a scene; null if an automatic one matched the newest snapshot. */
+export const takeSnapshot = (root: string, file: string, content: string, kind: SnapshotKind, label = "") =>
+  invoke<Snapshot | null>("take_snapshot", { root, file, content, kind, label });
+
+/** A scene's snapshots, newest first. */
+export const listSnapshots = (root: string, file: string) => invoke<Snapshot[]>("list_snapshots", { root, file });
+
+export const readSnapshot = (root: string, file: string, id: string) =>
+  invoke<string>("read_snapshot", { root, file, id });
+
+/** Moves a snapshot to the project's `.trash/`. */
+export const trashSnapshot = (root: string, file: string, id: string) =>
+  invoke<void>("trash_snapshot", { root, file, id });

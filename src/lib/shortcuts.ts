@@ -10,6 +10,8 @@ export type ShortcutId =
   | "import"
   | "close"
   | "save"
+  | "snapshot"
+  | "snapshots"
   | "settings"
   | "binder"
   | "inspector"
@@ -54,6 +56,20 @@ export const SHORTCUTS: Shortcut[] = [
     matches: ctrl("w", { shift: true }),
   },
   { id: "save", keys: "Ctrl+S", description: "Save now (autosave also runs as you type)", group: "Project", matches: ctrl("s") },
+  {
+    id: "snapshot",
+    keys: "Ctrl+Alt+S",
+    description: "Take a snapshot of the scene",
+    group: "Project",
+    matches: ctrl("s", { alt: true, code: "KeyS" }),
+  },
+  {
+    id: "snapshots",
+    keys: "Ctrl+Alt+H",
+    description: "Scene snapshots: compare with the current text and restore",
+    group: "Project",
+    matches: ctrl("h", { alt: true, code: "KeyH" }),
+  },
   {
     id: "settings",
     keys: "Ctrl+,",

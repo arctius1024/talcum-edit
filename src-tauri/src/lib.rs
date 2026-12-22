@@ -7,10 +7,11 @@
 //!   talcum.json      manifest: title, chapter/scene order, metadata
 //!   scenes/*.md      one markdown file per scene
 //!   .trash/          deleted scenes are moved here, never removed
-//!   .talcum/         growing per-project data (writing history, dictionary)
+//!   .talcum/         growing per-project data (writing history, dictionary, snapshots)
 //! ```
 
 mod import;
+mod snapshot;
 mod spell;
 mod watch;
 
@@ -451,6 +452,10 @@ pub fn run() {
             stash_version,
             import::preview_import,
             import::import_markdown,
+            snapshot::take_snapshot,
+            snapshot::list_snapshots,
+            snapshot::read_snapshot,
+            snapshot::trash_snapshot,
             watch::watch_project,
             read_history,
             record_words,

@@ -14,6 +14,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 - Autosave with atomic writes
 - Scene, chapter, project, and session word counts
 - Typewriter mode and distraction-free (binder hidden) mode
+- Scene snapshots: manual (`Ctrl+Alt+S`) and automatic (start of session, before large deletions),
+  compared side by side with the current text; restore the whole scene or single passages
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
@@ -24,6 +26,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Shift+O` | Import a markdown manuscript (one chapter per `---`) into a new project |
 | `Ctrl+Shift+W` | Close project (back to the welcome screen; the next launch starts there too) |
 | `Ctrl+S` | Save now |
+| `Ctrl+Alt+S` | Take a snapshot of the scene |
+| `Ctrl+Alt+H` | Scene snapshots: compare and restore |
 | `Ctrl+\` | Toggle binder |
 | `Ctrl+Shift+T` | Toggle typewriter mode |
 | `Ctrl+Shift+F` | Toggle focus mode (dim all but the current paragraph/sentence) |

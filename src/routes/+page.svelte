@@ -9,6 +9,9 @@
   import SettingsDialog from "#lib/SettingsDialog.svelte";
   import ImportDialog from "#lib/ImportDialog.svelte";
   import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
+  import SnapshotDialog from "#lib/SnapshotDialog.svelte";
+  import type { EditInfo } from "#lib/Editor.svelte";
+  import { isLargeDeletion } from "#lib/snapshots.ts";
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
@@ -38,6 +41,10 @@
   let showInspector = $state(false);
   let showSettings = $state(false);
   let showShortcuts = $state(false);
+  /** The open scene's text when the snapshots dialog opened or last restored; null when closed. */
+  let snapshotText = $state<string | null>(null);
+  /** Bumped when a snapshot is taken outside the dialog, so it reloads its list. */
+  let snapshotRevision = $state(0);
   /** A markdown file being imported, with its preview. */
   let importing = $state<{ source: string; preview: api.ImportPreview } | null>(null);
   let importBusy = $state(false);
@@ -79,11 +86,18 @@
   let pending: { root: string; file: string; text: string } | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function onEdit(text: string) {
+  function onEdit(text: string, info: EditInfo) {
     if (!root || !active) return;
     const file = active.scene.file;
     const words = countWords(text);
-    const delta = words - (counts[file] ?? 0);
+    const previous = counts[file] ?? 0;
+    if (!sessionSnapshots.has(file)) {
+      sessionSnapshots.add(file);
+      autoSnapshot(root, file, info.before(), "session");
+    } else if (isLargeDeletion(info.removedWords, previous)) {
+      autoSnapshot(root, file, info.before(), "deletion");
+    }
+    const delta = words - previous;
     counts[file] = words;
     if (delta !== 0) addWords(root, delta);
     pending = { root, file, text };
@@ -114,6 +128,53 @@
       saveStatus = "error";
       saveError = String(e);
     }
+  }
+
+  // ---- Snapshots --------------------------------------------------------------
+
+  /** Scene files given a `session` snapshot since the project was opened. */
+  let sessionSnapshots = new Set<string>();
+
+  /** Takes an automatic snapshot; failures are reported but never block editing. */
+  async function autoSnapshot(projectRoot: string, file: string, content: string, kind: api.SnapshotKind) {
+    if (!content.trim()) return; // nothing worth keeping, e.g. a new scene
+    try {
+      if (await api.takeSnapshot(projectRoot, file, content, kind)) snapshotRevision++;
+    } catch (e) {
+      notify(`Could not take a snapshot: ${e}`);
+    }
+  }
+
+  async function takeSnapshot() {
+    if (!root || !active || !editor) return;
+    try {
+      await api.takeSnapshot(root, active.scene.file, editor.text(), "manual");
+      snapshotRevision++;
+      notify(`Snapshot of “${active.scene.title}” taken.`);
+    } catch (e) {
+      await message(String(e), { title: "Could not take a snapshot", kind: "error" });
+    }
+  }
+
+  function toggleSnapshots() {
+    snapshotText = snapshotText === null && active && editor ? editor.text() : null;
+  }
+
+  /**
+   * Replaces the open scene's text with a restored version, snapshotting the
+   * current text first. Restored words don't count as written.
+   */
+  async function restoreText(text: string) {
+    if (!root || !active || !editor) return;
+    const file = active.scene.file;
+    const current = editor.text();
+    if (text === current) return;
+    await api.takeSnapshot(root, file, current, "restore"); // throws: nothing is replaced
+    sessionSnapshots.add(file);
+    counts[file] = countWords(text);
+    editor.restore(active.scene.id, text);
+    snapshotText = text;
+    notify(`Restored “${active.scene.title}”. Undo (Ctrl+Z) or the snapshot list can bring the previous text back.`);
   }
 
   // ---- External changes -----------------------------------------------------
@@ -167,6 +228,7 @@
           await api.writeScene(p.root, p.file, p.text, true);
         } else {
           await api.stashVersion(p.root, p.file, p.text, "mine");
+          await autoSnapshot(p.root, p.file, p.text, "external");
           if (p.root === root) showDiskVersion(p.file, disk);
         }
         if (!pending) saveStatus = "saved";
@@ -215,7 +277,9 @@
       return;
     }
     const text = await api.readScene(changedRoot, file);
-    if (text === editor?.text()) return; // already showing it (e.g. a resolved conflict)
+    const shown = editor?.text() ?? "";
+    if (text === shown) return; // already showing it (e.g. a resolved conflict)
+    await autoSnapshot(changedRoot, file, shown, "external");
     showDiskVersion(file, text);
     notify(`Reloaded “${scene.title}”: it was changed outside Talcum.`);
   }
@@ -322,6 +386,8 @@
     counts = {};
     history = {};
     dictionary = [];
+    sessionSnapshots = new Set();
+    snapshotText = null;
     showGoals = showInspector = showSettings = false;
     await getCurrentWindow().setTitle("Talcum");
   }
@@ -352,6 +418,8 @@
     manifest = project.manifest;
     counts = project.wordCounts;
     sessionWords = 0;
+    sessionSnapshots = new Set();
+    snapshotText = null;
     today = localDate();
     dictionary = await api.readDictionary(project.root).catch((e) => {
       console.warn("spellcheck:", e);
@@ -567,6 +635,8 @@
     import: chooseImport,
     close: closeProject,
     save: flush,
+    snapshot: takeSnapshot,
+    snapshots: toggleSnapshots,
     settings: () => manifest && (showSettings = !showSettings),
     binder: () => (showBinder = !showBinder),
     inspector: () => (showInspector = !showInspector),
@@ -723,12 +793,35 @@
       >
         details
       </button>
+      {#if active}
+        <button
+          class={["toggle", { on: snapshotText !== null }]}
+          title="Scene snapshots (Ctrl+Alt+H)"
+          onclick={toggleSnapshots}
+        >
+          snapshots
+        </button>
+      {/if}
       <button class={["toggle", { on: showSettings }]} title="Project settings (Ctrl+,)" onclick={() => (showSettings = true)}>
         settings
       </button>
       <span class="save {saveStatus}" title={saveStatus === "error" ? saveError : saveStatus}>●</span>
     </footer>
   </div>
+  {#if snapshotText !== null && active}
+    <SnapshotDialog
+      {root}
+      file={active.scene.file}
+      sceneTitle={active.scene.title}
+      current={snapshotText}
+      revision={snapshotRevision}
+      onRestore={restoreText}
+      onClose={() => {
+        snapshotText = null;
+        editor?.focus();
+      }}
+    />
+  {/if}
   {#if showSettings}
     <SettingsDialog
       settings={manifest.settings}

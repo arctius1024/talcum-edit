@@ -1,14 +1,25 @@
+<script module lang="ts">
+  /** What an edit did, beyond the new text. */
+  export interface EditInfo {
+    /** Words in the text the edit replaced or deleted (approximate at the edges). */
+    removedWords: number;
+    /** The scene's text before the edit. */
+    before: () => string;
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { Annotation, Compartment, EditorState } from "@codemirror/state";
   import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
-  import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+  import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
   import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
   import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
   import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
   import { tags as t } from "@lezer/highlight";
   import { focusMode, type FocusUnit } from "./focusMode.ts";
   import { livePreview } from "./livePreview.ts";
+  import { countWords } from "./wordcount.ts";
 
   let {
     onChange,
@@ -16,7 +27,7 @@
     focusUnit = null,
     preview = true,
   }: {
-    onChange: (text: string) => void;
+    onChange: (text: string, info: EditInfo) => void;
     typewriter?: boolean;
     /** Focus mode's unit, or null when focus mode is off. */
     focusUnit?: FocusUnit | null;
@@ -127,7 +138,14 @@
       previewCompartment.of(preview ? livePreview() : []),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((tr) => tr.annotation(external))) {
-          onChange(u.state.doc.toString());
+          let removedWords = 0;
+          for (const tr of u.transactions) {
+            tr.changes.iterChanges((fromA, toA) => {
+              if (toA > fromA) removedWords += countWords(tr.startState.sliceDoc(fromA, toA));
+            });
+          }
+          const start = u.startState;
+          onChange(u.state.doc.toString(), { removedWords, before: () => start.doc.toString() });
         }
       }),
     ];
@@ -163,6 +181,18 @@
       changes: { from: 0, to: view.state.doc.length, insert: text },
       selection: { anchor: head },
       annotations: external.of(true),
+    });
+  }
+
+  /** Replaces the open scene's text as one undoable edit, reported via `onChange` like typing. */
+  export function restore(key: string, text: string) {
+    if (key !== currentKey || !view) return;
+    const head = Math.min(view.state.selection.main.head, text.length);
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+      selection: { anchor: head },
+      userEvent: "restore",
+      annotations: isolateHistory.of("full"),
     });
   }
 

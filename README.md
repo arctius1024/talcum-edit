@@ -10,7 +10,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 
 ## Features (so far)
 
-- Chapter / scene binder with rename, reorder, and trash
+- Chapter / scene binder with rename, reorder, and trash; a trash browser (project menu → Trash…)
+  puts deleted scenes back where they were
 - Autosave with atomic writes
 - Scene, chapter, project, and session word counts
 - Typewriter mode and distraction-free (binder hidden) mode

@@ -21,6 +21,7 @@
     onOpenProject,
     onImport,
     onCloseProject,
+    onShowTrash,
     onShowShortcuts,
   }: {
     manifest: Manifest;
@@ -43,6 +44,7 @@
     onOpenProject: () => void;
     onImport: () => void;
     onCloseProject: () => void;
+    onShowTrash: () => void;
     onShowShortcuts: () => void;
   } = $props();
 
@@ -203,6 +205,7 @@
           <button role="menuitem" onclick={() => choose(onImport)}>
             Import markdown file… <kbd>Ctrl+Shift+O</kbd>
           </button>
+          <button role="menuitem" onclick={() => choose(onShowTrash)}>Trash…</button>
           <button role="menuitem" onclick={() => choose(onCloseProject)}>
             Close project <kbd>Ctrl+Shift+W</kbd>
           </button>

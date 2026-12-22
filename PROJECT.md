@@ -35,7 +35,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 my-novel/
   talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
-  .trash/          deleted scenes, prefixed with a unix timestamp
+  .trash/          deleted scenes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
   .talcum/dictionary.txt project spellcheck words, one per line (sorted, deduped)
   .talcum/snapshots/<scene-stem>/<unix-ms>.md   scene snapshots (verbatim text) + index.json { version, snapshots: [{ id, created, kind, label, words }] }
@@ -141,7 +141,7 @@ Plan:
 ### Phase 2 — Safety & history
 
 - [x] Scene snapshots (manual + automatic before big edits), compare & restore
-- [ ] Trash browser with restore
+- [x] Trash browser with restore
 - [ ] Optional automatic git commits / backup-to-folder on interval
 
 Snapshots (done):
@@ -176,6 +176,36 @@ Snapshots (done):
 - **Tests:** create/list/read; dedup of automatic but not manual; pruning
   beyond the limit moves files to `.trash/` and spares manual ones; files
   missing from the index; invalid ids rejected.
+
+Trash browser (done):
+
+- **What's in `.trash/`.** Trashed scenes (`<stamp>-<scene>.md`), versions
+  set aside when resolving a conflict (`<stamp>-<stem>.disk.md` /
+  `.mine.md`), and pruned or deleted snapshots
+  (`<stamp>-<stem>.snapshot-<id>.md`). Other files are listed as-is.
+- **Scene origin.** Trashing a scene now writes a sidecar
+  `<trash name>.json` first (the scene's manifest entry with its metadata,
+  plus chapter id/title and positions), then moves the file. Scenes trashed
+  before this have no sidecar and restore as "Restored scene".
+- **Restore** moves the file back into `scenes/` (never copies-and-deletes):
+  - a trashed scene keeps its original file name when free, so its snapshots
+    reconnect; it returns to its chapter at its old position, or the chapter
+    is recreated (same id and title) if it was deleted too;
+  - a conflict version or snapshot becomes a new scene right after the scene
+    it came from ("Title (disk version)", "Title (snapshot)"), or at the end
+    of the manuscript if that scene is gone.
+- **No permanent deletion in Talcum** (principle 1); the folder can be
+  emptied by hand. The dialog shows the trash's location and size.
+- **UI.** "Trash…" in the binder's project menu opens a dialog: items newest
+  first (kind, title, when trashed, words) and a read-only preview of the
+  selected one, with Restore.
+- **Commands.** `trash_scene(root, file, origin)`; `list_trash(root)`;
+  `read_trash(root, name)`; `restore_trash(root, name)` → the restored scene
+  entry plus its origin, which the frontend places in the manifest. Names
+  are validated to stay inside `.trash/`.
+- **Tests:** sidecar written and round-tripped; listing classifies each kind
+  and skips sidecars/temp files; restore keeps the original name or picks a
+  new one on a clash; invalid names rejected.
 
 ### Phase 3 — Navigation & research
 
@@ -212,6 +242,8 @@ Snapshots (done):
 - Live preview covers ATX headings, emphasis/strong/strikethrough, inline
   code, blockquotes and inline links. Images, tables, reference links,
   setext headings and fenced code still show raw syntax.
+- Restoring from the trash moves the file into `scenes/` before the manifest
+  is saved; if that save fails the scene file exists but isn't in the binder.
 - `external` snapshots are only taken for the open scene (Talcum doesn't
   hold the previous text of other scenes changed on disk).
 - Restoring a snapshot doesn't count towards writing history, but undoing a
@@ -222,6 +254,8 @@ Snapshots (done):
 ## Open questions
 
 - Should parts/acts (a third level) be supported, or tags only?
+- Should Talcum offer "Empty trash" (permanent deletion), perhaps only for
+  items older than N days? Today the trash is only emptied by hand.
 - App-wide settings: global defaults in the app config dir, with per-project
   overrides? (Settings are per-project only today, so a new project starts
   from the built-in defaults.)

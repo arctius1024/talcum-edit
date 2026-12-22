@@ -33,6 +33,7 @@ src-tauri/src/lib.rs        Tauri commands, project format, atomic writes, app s
 src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchant redirection, Linux)
 src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
 src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
+src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
 src-tauri/src/import.rs     markdown manuscript importer (one chapter per `---`); never writes the source
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
@@ -49,6 +50,7 @@ src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply
+src/lib/TrashDialog.svelte     trash browser: items, preview, restore (placement done by the page)
 src/lib/ImportDialog.svelte    import preview (chapters, word check) before choosing a folder
 src/lib/shortcuts.ts        every keyboard shortcut (keys, description, matcher); drives the F1 dialog
 src/lib/ShortcutsDialog.svelte F1 shortcut reference

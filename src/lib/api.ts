@@ -113,8 +113,60 @@ export const newScene = (root: string, title: string) =>
 
 export const generateId = () => invoke<string>("generate_id");
 
-export const trashScene = (root: string, file: string) =>
-  invoke<void>("trash_scene", { root, file });
+/** Where a trashed scene was in the manifest, recorded so it can be put back. */
+export interface SceneOrigin {
+  scene: Scene;
+  chapterId: string;
+  chapterTitle: string;
+  chapterIndex: number;
+  sceneIndex: number;
+}
+
+/** Moves a scene file to `.trash/`, recording `origin` beside it. */
+export const trashScene = (root: string, file: string, origin: SceneOrigin | null = null) =>
+  invoke<void>("trash_scene", { root, file, origin });
+
+/** `scene`: a deleted scene; `version`: set aside resolving a conflict (label `disk`/`mine`); `snapshot`: label is its id. */
+export type TrashKind = "scene" | "version" | "snapshot" | "other";
+
+export interface TrashItem {
+  /** File name inside `.trash/`. */
+  name: string;
+  kind: TrashKind;
+  /** When it was trashed, in unix seconds (0 if unknown). */
+  trashed: number;
+  /** The scene file it came from, if known. */
+  sceneFile: string | null;
+  label: string;
+  words: number;
+  /** Start of the first non-blank line. */
+  excerpt: string;
+  origin: SceneOrigin | null;
+}
+
+export interface Trash {
+  /** Absolute path of `.trash/`. */
+  path: string;
+  bytes: number;
+  /** Newest first. */
+  items: TrashItem[];
+}
+
+export interface Restored {
+  /** The manifest entry to insert (titled from its origin, or "Restored scene"). */
+  scene: Scene;
+  kind: TrashKind;
+  sceneFile: string | null;
+  label: string;
+  origin: SceneOrigin | null;
+}
+
+export const listTrash = (root: string) => invoke<Trash>("list_trash", { root });
+
+export const readTrash = (root: string, name: string) => invoke<string>("read_trash", { root, name });
+
+/** Moves a trash item back into `scenes/`; the caller inserts the returned entry into the manifest. */
+export const restoreTrash = (root: string, name: string) => invoke<Restored>("restore_trash", { root, name });
 
 export const readHistory = (root: string) => invoke<History>("read_history", { root });
 

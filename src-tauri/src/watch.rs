@@ -76,9 +76,10 @@ impl SceneWatch {
         drop(old);
     }
 
-    /// Records the contents Talcum just read (`None` if the file was missing).
-    pub fn note_read(&self, root: &Path, file: &str, contents: Option<&[u8]>) {
-        self.note(root, file, contents.map(hash));
+    /// Records the contents Talcum just read (`None` if the file was missing),
+    /// returning the previous record for `restore`.
+    pub fn note_read(&self, root: &Path, file: &str, contents: Option<&[u8]>) -> Option<FileState> {
+        self.note(root, file, contents.map(hash))
     }
 
     /// Records that Talcum removed `file`, returning the previous record for `restore`.

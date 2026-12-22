@@ -13,6 +13,7 @@
 mod import;
 mod snapshot;
 mod spell;
+mod trash;
 mod watch;
 
 use watch::SceneWatch;
@@ -46,7 +47,7 @@ enum SceneStatus {
     Final,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 struct Scene {
     id: String,
@@ -381,27 +382,6 @@ fn unix_stamp() -> u64 {
         .unwrap_or(0)
 }
 
-fn trash_scene_file(watch: &SceneWatch, root: &Path, file: &str) -> CmdResult<()> {
-    let src = scene_path(root, file)?;
-    if !src.exists() {
-        return Ok(());
-    }
-    let dest = trash_dir(root)?.join(format!("{}-{file}", unix_stamp()));
-    // Recorded first so the watcher doesn't report our own removal.
-    let previous = watch.note_removed(root, file);
-    let result = fs::rename(&src, dest).map_err(err);
-    if result.is_err() {
-        watch.restore(root, file, previous);
-    }
-    result
-}
-
-/// Moves a scene file into `.trash/` rather than deleting it.
-#[tauri::command]
-fn trash_scene(watch: tauri::State<SceneWatch>, root: String, file: String) -> CmdResult<()> {
-    trash_scene_file(&watch, Path::new(&root), &file)
-}
-
 /// Saves `content` to `.trash/<stamp>-<scene>.<label>.md`, e.g. to keep the
 /// version not chosen when resolving a conflict. Never overwrites a file.
 #[tauri::command]
@@ -448,7 +428,10 @@ pub fn run() {
             write_scene,
             new_scene,
             generate_id,
-            trash_scene,
+            trash::trash_scene,
+            trash::list_trash,
+            trash::read_trash,
+            trash::restore_trash,
             stash_version,
             import::preview_import,
             import::import_markdown,
@@ -584,7 +567,7 @@ mod tests {
         );
         let reopened = open_project(root.clone()).unwrap();
         assert_eq!(reopened.word_counts[&file], 3);
-        trash_scene_file(&watch, &dir, &file).unwrap();
+        trash::trash_scene_file(&watch, &dir, &file, None).unwrap();
         assert!(!dir.join(SCENES_DIR).join(&file).exists());
 
         stash_version(root.clone(), file.clone(), "kept".into(), "mine".into()).unwrap();

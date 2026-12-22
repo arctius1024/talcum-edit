@@ -10,6 +10,7 @@
   import ImportDialog from "#lib/ImportDialog.svelte";
   import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
   import SnapshotDialog from "#lib/SnapshotDialog.svelte";
+  import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
   import { isLargeDeletion } from "#lib/snapshots.ts";
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
@@ -41,6 +42,7 @@
   let showInspector = $state(false);
   let showSettings = $state(false);
   let showShortcuts = $state(false);
+  let showTrash = $state(false);
   /** The open scene's text when the snapshots dialog opened or last restored; null when closed. */
   let snapshotText = $state<string | null>(null);
   /** Bumped when a snapshot is taken outside the dialog, so it reloads its list. */
@@ -388,7 +390,7 @@
     dictionary = [];
     sessionSnapshots = new Set();
     snapshotText = null;
-    showGoals = showInspector = showSettings = false;
+    showGoals = showInspector = showSettings = showTrash = false;
     await getCurrentWindow().setTitle("Talcum");
   }
 
@@ -430,6 +432,7 @@
     activeId = null;
     showGoals = false;
     showSettings = false;
+    showTrash = false;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
@@ -598,7 +601,13 @@
     for (const id of sceneIds) {
       const found = findScene(id);
       if (!found) continue;
-      await api.trashScene(root, found.scene.file);
+      await api.trashScene(root, found.scene.file, {
+        scene: $state.snapshot(found.scene),
+        chapterId: found.chapter.id,
+        chapterTitle: found.chapter.title,
+        chapterIndex: found.ci,
+        sceneIndex: found.si,
+      });
       delete counts[found.scene.file];
       editor?.forget(id);
     }
@@ -606,6 +615,45 @@
       const next = manifest.chapters.flatMap((c) => c.scenes).find((s) => !sceneIds.includes(s.id));
       if (next) await selectScene(next.id);
     }
+  }
+
+  /** Moves a trash item back into the manuscript: a scene where it was, anything else as a new scene. */
+  async function restoreFromTrash(item: api.TrashItem) {
+    if (!root || !manifest) return;
+    await flush();
+    const restored = await api.restoreTrash(root, item.name);
+    const scene = restored.scene;
+    if (allScenes.some((s) => s.id === scene.id)) scene.id = await api.generateId();
+    const chapters = manifest.chapters;
+    const origin = restored.origin;
+    if (restored.kind === "scene" && origin) {
+      const chapter = chapters.find((c) => c.id === origin.chapterId);
+      if (chapter) {
+        chapter.scenes.splice(Math.min(origin.sceneIndex, chapter.scenes.length), 0, scene);
+      } else {
+        // Its chapter was deleted too: bring that back, with the same id so later restores join it.
+        const recreated = { id: origin.chapterId, title: origin.chapterTitle, scenes: [scene] };
+        chapters.splice(Math.min(origin.chapterIndex, chapters.length), 0, recreated);
+      }
+    } else {
+      const source = restored.sceneFile ? findScene(sceneByFile(restored.sceneFile)?.id ?? null) : null;
+      if (restored.kind === "version" || restored.kind === "snapshot") {
+        const what =
+          restored.kind === "snapshot" ? "snapshot" : restored.label === "disk" ? "disk version" : "your version";
+        scene.title = source ? `${source.scene.title} (${what})` : `Restored ${what}`;
+      }
+      if (source) {
+        source.chapter.scenes.splice(source.si + 1, 0, scene);
+      } else if (chapters.length) {
+        chapters[chapters.length - 1].scenes.push(scene);
+      } else {
+        chapters.push({ id: await api.generateId(), title: "Restored", scenes: [scene] });
+      }
+    }
+    counts[scene.file] = item.words;
+    await persistManifest();
+    await selectScene(scene.id);
+    notify(`Restored “${scene.title}” from the trash.`);
   }
 
   async function deleteScene(ci: number, si: number) {
@@ -723,6 +771,7 @@
         onOpenProject={chooseProject}
         onImport={chooseImport}
         onCloseProject={closeProject}
+        onShowTrash={() => (showTrash = true)}
         onShowShortcuts={() => (showShortcuts = true)}
       />
     {/if}
@@ -818,6 +867,17 @@
       onRestore={restoreText}
       onClose={() => {
         snapshotText = null;
+        editor?.focus();
+      }}
+    />
+  {/if}
+  {#if showTrash}
+    <TrashDialog
+      {root}
+      sceneTitles={Object.fromEntries(allScenes.map((s) => [s.file, s.title]))}
+      onRestore={restoreFromTrash}
+      onClose={() => {
+        showTrash = false;
         editor?.focus();
       }}
     />

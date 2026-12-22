@@ -68,7 +68,30 @@
     },
     ".cm-placeholder": { color: "var(--fg-muted)", fontStyle: "italic" },
     ".cm-panels": { backgroundColor: "var(--bg-panel)", color: "var(--fg)", fontFamily: "var(--font-ui)" },
+    ".cm-panels-top": { borderBottom: "1px solid var(--border)" },
     ".cm-searchMatch": { backgroundColor: "var(--selection)" },
+    // CodeMirror's own panel controls assume a light theme unless told otherwise;
+    // follow Talcum's theme variables instead. Scoped under the search panel to
+    // outrank CodeMirror's light/dark base rules.
+    ".cm-panel.cm-search .cm-textfield": {
+      backgroundColor: "var(--bg)",
+      color: "var(--fg)",
+      border: "1px solid var(--border)",
+      borderRadius: "3px",
+      "&:focus": { outline: "none", borderColor: "var(--accent)" },
+    },
+    ".cm-panel.cm-search .cm-button": {
+      backgroundImage: "none",
+      backgroundColor: "var(--bg)",
+      color: "var(--fg)",
+      border: "1px solid var(--border)",
+      borderRadius: "3px",
+      "&:hover": { borderColor: "var(--accent)" },
+      "&:active": { backgroundImage: "none", backgroundColor: "var(--selection)" },
+    },
+    ".cm-panel.cm-search label": { color: "var(--fg-muted)" },
+    ".cm-panel.cm-search input[type=checkbox]": { accentColor: "var(--accent)" },
+    ".cm-panel.cm-search [name=close]": { color: "var(--fg-muted)", cursor: "pointer" },
   });
 
   // Keeps the cursor line vertically centred, like a typewriter.

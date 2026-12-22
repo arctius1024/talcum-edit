@@ -18,11 +18,11 @@ use std::path::{Path, PathBuf};
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneOrigin {
-    scene: Scene,
-    chapter_id: String,
-    chapter_title: String,
-    chapter_index: usize,
-    scene_index: usize,
+    pub scene: Scene,
+    pub chapter_id: String,
+    pub chapter_title: String,
+    pub chapter_index: usize,
+    pub scene_index: usize,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]

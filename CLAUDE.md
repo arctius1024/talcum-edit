@@ -34,7 +34,7 @@ src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchan
 src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
 src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
-src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore to a new folder
+src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore in place or to a new folder
 src-tauri/src/import.rs     markdown manuscript importer (one chapter per `---`); never writes the source
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)

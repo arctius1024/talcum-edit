@@ -226,13 +226,20 @@ Backups (done):
   created; failures show in the status bar and the dialog.
 - **Thinning.** Kept: the 20 newest, the last of each of the 30 latest days
   with backups, and the last of every month.
-- **Restore** copies a backup into a new or empty folder and opens it; the
+- **Restore** (in place) puts title, chapters and scenes back as they were.
+  The current state is backed up first (no restore if that fails), replaced
+  scene text also gets a `restore` snapshot, and scenes added since move to
+  `.trash/`. Settings, goals, writing history, dictionary, snapshots and trash
+  stay as they are now.
+- **Open a copy** restores into a new or empty folder and opens it; the
   current project is untouched. Backups can't be opened in place (edits would
   be lost to thinning): opening one offers to restore it, which also works
   when the original project is gone.
 - **Commands.** `back_up_project(root, folder, name)` → false if unchanged;
-  `list_backups(root, folder)`; `restore_backup(source, target)`.
-- **Tests:** unchanged skipped; restore round trip; opening in place refused;
+  `list_backups(root, folder)`; `restore_backup(source, target)`;
+  `restore_in_place(root, folder, backup, name)`.
+- **Tests:** unchanged skipped; restore round trip; restore in
+  place and undoing it; opening a backup refused;
   same-named projects; missing/nested folder; thinning policy; pruning
   touches only backups; crash leftovers.
 

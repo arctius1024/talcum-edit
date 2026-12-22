@@ -197,6 +197,13 @@ export const listBackups = (root: string, folder: string) => invoke<Backup[]>("l
 export const restoreBackup = (source: string, target: string) =>
   invoke<string>("restore_backup", { source, target });
 
+/**
+ * Puts the manuscript back as it was in the backup named `backup`, first
+ * backing up the current state as `name`. Reload the project afterwards.
+ */
+export const restoreInPlace = (root: string, folder: string, backup: string, name: string) =>
+  invoke<void>("restore_in_place", { root, folder, backup, name });
+
 /** Whether an `openProject` rejection means the folder is a backup, which must be restored elsewhere first. */
 export const isBackup = (e: unknown) => String(e).startsWith("backup:");
 

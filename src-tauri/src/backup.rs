@@ -12,9 +12,12 @@
 //! `expired`). This is the only place Talcum deletes anything, and it only
 //! deletes dated folders inside a folder carrying the marker file.
 
+use crate::snapshot::{self, SnapshotKind};
+use crate::trash::{SceneOrigin, trash_scene_file};
+use crate::watch::SceneWatch;
 use crate::{
     CmdResult, MANIFEST_FILE, META_DIR, Manifest, SCENES_DIR, TRASH_DIR, count_words, err,
-    scene_path, unix_stamp, write_atomic,
+    scene_path, unix_stamp, write_atomic, write_manifest,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -309,35 +312,40 @@ pub fn back_up_project(root: String, folder: String, name: String) -> CmdResult<
     }
     let (root, base) = resolve(&root, &folder)?;
     let _guard = BACKUP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    project_files(&root)?; // fails before anything is created if the project is gone
+    back_up(&root, &base, &name)
+}
+
+/// Makes the backup; the caller holds `BACKUP_LOCK`.
+fn back_up(root: &Path, base: &Path, name: &str) -> CmdResult<bool> {
+    project_files(root)?; // fails before anything is created if the project is gone
     let source = root.to_string_lossy();
-    let dir = match find_dir(&base, &source)? {
+    let dir = match find_dir(base, &source)? {
         Some(dir) => dir,
-        None => create_dir(&base, &root, &source)?,
+        None => create_dir(base, root, &source)?,
     };
     if let Err(e) = remove_leftovers(&dir) {
         eprintln!("backup: could not clean up: {e}");
     }
     if let Some(newest) = backup_names(&dir)?.first()
-        && same_project(&root, &dir.join(newest))
+        && same_project(root, &dir.join(newest))
     {
         return Ok(false);
     }
-    let dest = dir.join(&name);
+    let dest = dir.join(name);
     if dest.exists() {
         return Err(format!("{} already exists", dest.display()));
     }
     let tmp = dir.join(format!("{TMP_PREFIX}{}-{name}", unix_stamp()));
     let copied = fs::create_dir(&tmp)
         .map_err(err)
-        .and_then(|()| copy_project(&root, &tmp))
+        .and_then(|()| copy_project(root, &tmp))
         .and_then(|()| fs::rename(&tmp, &dest).map_err(err));
     if let Err(e) = copied {
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);
     }
     // The backup itself succeeded; thinning is retried after the next one.
-    if let Err(e) = prune(&dir, &name) {
+    if let Err(e) = prune(&dir, name) {
         eprintln!("backup: could not remove old backups: {e}");
     }
     Ok(true)
@@ -401,6 +409,103 @@ pub fn restore_backup(source: String, target: String) -> CmdResult<String> {
     Ok(target)
 }
 
+fn load_manifest(root: &Path) -> CmdResult<Manifest> {
+    let text = fs::read_to_string(root.join(MANIFEST_FILE)).map_err(err)?;
+    serde_json::from_str(&text).map_err(|e| format!("{MANIFEST_FILE}: {e}"))
+}
+
+/// Puts the manuscript (title, chapters and scenes) back as it was in the
+/// backup `backup`, first backing up the current state as `name`. Scenes that
+/// change get a `restore` snapshot and scenes missing from the backup move to
+/// `.trash/`. Settings, goals, writing history, dictionary, snapshots and
+/// trash are left as they are now.
+#[tauri::command(async)]
+pub fn restore_in_place(
+    watch: tauri::State<SceneWatch>,
+    root: String,
+    folder: String,
+    backup: String,
+    name: String,
+) -> CmdResult<()> {
+    restore_manuscript(&watch, &root, &folder, &backup, &name)
+}
+
+fn restore_manuscript(
+    watch: &SceneWatch,
+    root: &str,
+    folder: &str,
+    backup: &str,
+    name: &str,
+) -> CmdResult<()> {
+    for n in [backup, name] {
+        if !is_backup_name(n) {
+            return Err(format!("invalid backup name: {n:?}"));
+        }
+    }
+    let (canonical, base) = resolve(root, folder)?;
+    // As the frontend names it, which is how the watcher knows the project.
+    let root = Path::new(root);
+    let _guard = BACKUP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let source = find_dir(&base, &canonical.to_string_lossy())?
+        .ok_or("This project has no backups in the backup folder.")?
+        .join(backup);
+
+    // Read in full before anything changes: an unreadable backup must fail
+    // here, and the safety backup may thin out the one being restored.
+    let old = load_manifest(&source)?;
+    let mut scenes = Vec::new();
+    for scene in old.chapters.iter().flat_map(|c| &c.scenes) {
+        let text = match fs::read_to_string(scene_path(&source, &scene.file)?) {
+            Ok(text) => text,
+            // Already missing when it was backed up, which reads as empty.
+            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("{}: {e}", scene.title)),
+        };
+        scenes.push((scene.file.clone(), text));
+    }
+    let current = load_manifest(root)?;
+    back_up(&canonical, &base, name)?;
+
+    fs::create_dir_all(root.join(SCENES_DIR)).map_err(err)?;
+    for (file, text) in &scenes {
+        let now = match fs::read_to_string(scene_path(root, file)?) {
+            Ok(now) if now == *text => continue,
+            Ok(now) => now,
+            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("{file}: {e}")),
+        };
+        if !now.trim().is_empty() {
+            let kind = SnapshotKind::Restore;
+            snapshot::take(root, file, &now, kind, "", snapshot::now_ms())?;
+        }
+        watch.write(root, file, text.as_bytes(), true)?;
+    }
+    let restored: HashSet<_> = scenes.iter().map(|(file, _)| file.as_str()).collect();
+    write_manifest(
+        root,
+        &Manifest {
+            title: old.title,
+            chapters: old.chapters,
+            ..current.clone()
+        },
+    )?;
+    for (chapter_index, chapter) in current.chapters.iter().enumerate() {
+        for (scene_index, scene) in chapter.scenes.iter().enumerate() {
+            if !restored.contains(scene.file.as_str()) {
+                let origin = SceneOrigin {
+                    scene: scene.clone(),
+                    chapter_id: chapter.id.clone(),
+                    chapter_title: chapter.title.clone(),
+                    chapter_index,
+                    scene_index,
+                };
+                trash_scene_file(watch, root, &scene.file, Some(&origin))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +566,58 @@ mod tests {
         assert!(same_project(Path::new(&target), first));
         let restored = crate::open_project(target).unwrap();
         assert_eq!(restored.word_counts.values().sum::<usize>(), 3);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn restores_in_place_without_losing_anything() {
+        let (base, root, folder) = setup();
+        let path = Path::new(&root);
+        let watch = SceneWatch::default();
+        write_first_scene(&root, "old text");
+        back_up(&root, &folder, "2026-12-21_100000").unwrap();
+
+        // Since then: the scene is rewritten, another is added, a goal is set.
+        write_first_scene(&root, "new words here");
+        let mut manifest = load_manifest(path).unwrap();
+        let first = manifest.chapters[0].scenes[0].file.clone();
+        let added = crate::create_scene_file(path, "Added").unwrap();
+        fs::write(scene_path(path, &added.file).unwrap(), "added later").unwrap();
+        manifest.chapters[0].scenes.push(added.clone());
+        manifest.title = "Renamed".into();
+        manifest.word_goal = Some(5);
+        write_manifest(path, &manifest).unwrap();
+        crate::record_words(root.clone(), "2026-12-21".into(), 7).unwrap();
+
+        let restore =
+            |backup: &str, name: &str| restore_manuscript(&watch, &root, &folder, backup, name);
+        // Failures change nothing.
+        assert!(restore("2026-12-21_999999", "2026-12-21_120000").is_err());
+        assert!(restore("../x", "2026-12-21_120000").is_err());
+        assert_eq!(list_backups(root.clone(), folder.clone()).unwrap().len(), 1);
+
+        restore("2026-12-21_100000", "2026-12-21_120000").unwrap();
+        let project = crate::open_project(root.clone()).unwrap();
+        assert_eq!(project.manifest.title, "novel");
+        assert_eq!(project.manifest.chapters[0].scenes.len(), 1);
+        assert_eq!(project.manifest.word_goal, Some(5));
+        let read = |file: &str| fs::read_to_string(scene_path(path, file).unwrap());
+        assert_eq!(read(&first).unwrap(), "old text");
+        assert!(read(&added.file).is_err());
+        let history = crate::read_history(root.clone()).unwrap();
+        assert_eq!(history.days["2026-12-21"].words, 7);
+
+        // The replaced text is a snapshot, the added scene is in the trash.
+        let snapshots = snapshot::list_snapshots(root.clone(), first.clone()).unwrap();
+        assert_eq!(snapshots.len(), 1);
+        let trashed = fs::read_dir(path.join(TRASH_DIR)).unwrap().count();
+        assert_eq!(trashed, 2, "scene and its origin sidecar");
+
+        // The safety backup undoes the restore.
+        restore("2026-12-21_120000", "2026-12-21_130000").unwrap();
+        assert_eq!(read(&first).unwrap(), "new words here");
+        assert_eq!(read(&added.file).unwrap(), "added later");
+        assert_eq!(load_manifest(path).unwrap().title, "Renamed");
         fs::remove_dir_all(base).unwrap();
     }
 

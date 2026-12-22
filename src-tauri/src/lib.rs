@@ -441,6 +441,7 @@ pub fn run() {
             backup::back_up_project,
             backup::list_backups,
             backup::restore_backup,
+            backup::restore_in_place,
             import::preview_import,
             import::import_markdown,
             snapshot::take_snapshot,

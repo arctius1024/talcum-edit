@@ -207,6 +207,12 @@
     if (key === currentKey) currentKey = null;
   }
 
+  /** Drops every cached state, e.g. when a project is loaded: a restored copy reuses scene ids. */
+  export function reset() {
+    states.clear();
+    currentKey = null;
+  }
+
   export function focus() {
     view?.focus();
   }

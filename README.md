@@ -18,7 +18,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 - Scene snapshots: manual (`Ctrl+Alt+S`) and automatic (start of session, before large deletions),
   compared side by side with the current text; restore the whole scene or single passages
 - Automatic backups (project menu → Backups…): dated plain copies in a folder you choose, made when
-  you open and close the project and while you write; restore any of them into a new folder
+  you open and close the project and while you write; restore one in place or open it as a separate copy
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 

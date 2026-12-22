@@ -64,7 +64,7 @@ impl Default for Index {
     }
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -155,7 +155,7 @@ fn trash_file(root: &Path, dir: &Path, id: &str) -> CmdResult<()> {
     }
 }
 
-fn take(
+pub fn take(
     root: &Path,
     file: &str,
     content: &str,

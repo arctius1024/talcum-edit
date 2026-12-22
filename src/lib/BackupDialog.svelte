@@ -8,12 +8,14 @@
     config,
     running,
     error,
+    status,
     revision,
     onChooseFolder,
     onTurnOff,
     onSetInterval,
     onBackUp,
     onRestore,
+    onRestoreCopy,
     onClose,
   }: {
     root: string;
@@ -22,14 +24,18 @@
     running: boolean;
     /** Why the last backup failed, or "". */
     error: string;
+    /** Outcome of the last successful backup or check, or "". */
+    status: string;
     /** Changes when a backup finishes, to reload the list. */
     revision: number;
     onChooseFolder: () => void;
     onTurnOff: () => void;
     onSetInterval: (minutes: number) => void;
     onBackUp: () => void;
-    /** Restores a backup into a folder the user picks, and opens it. */
+    /** Puts this project back as it was in a backup, after confirming. */
     onRestore: (backup: api.Backup) => Promise<void>;
+    /** Restores a backup into a folder the user picks, and opens it. */
+    onRestoreCopy: (backup: api.Backup) => Promise<void>;
     onClose: () => void;
   } = $props();
 
@@ -68,10 +74,10 @@
     return () => (stale = true);
   });
 
-  async function restore(backup: api.Backup) {
+  async function restore(backup: api.Backup, action: typeof onRestore) {
     restoring = true;
     try {
-      await onRestore(backup);
+      await action(backup);
     } finally {
       restoring = false;
     }
@@ -118,15 +124,22 @@
           <li>
             <span class="when" title={backup.path}>{formatTime(backupTime(backup.name))}</span>
             <span class="meta">{backup.words.toLocaleString()} words · {formatSize(backup.bytes)}</span>
-            <button class="action" disabled={restoring} onclick={() => restore(backup)}>Restore a copy…</button>
+            <button class="action" disabled={restoring} onclick={() => restore(backup, onRestore)}>Restore…</button>
+            <button
+              class="action"
+              title="Restore into another folder, leaving this project as it is"
+              disabled={restoring}
+              onclick={() => restore(backup, onRestoreCopy)}
+            >
+              Open a copy…
+            </button>
           </li>
         {:else}
           <li class="meta">{backups ? "No backups yet." : "Loading…"}</li>
         {/each}
       </ul>
       <p class="meta">
-        Restoring copies a backup into a new folder and opens it; this project isn't changed. Talcum keeps the 20 newest
-        backups, then the last of each day for 30 days and of each month for good. Files Talcum doesn't use aren't
+        Restoring backs up the project as it is now first, so it can be undone. Talcum keeps the 20 newest backups, then the last of each day for 30 days and of each month for good. Files Talcum doesn't use aren't
         backed up.
       </p>
     {:else}
@@ -137,7 +150,9 @@
     {/if}
 
     <footer>
-      <span class="error">{error || listError}</span>
+      <span class={["result", { error: error || listError }]} role="status">
+        {error || listError || (running ? "" : status)}
+      </span>
       {#if config.folder}
         <button class="action primary" disabled={running} onclick={onBackUp}>
           {running ? "Backing up…" : "Back up now"}
@@ -275,8 +290,11 @@
     border-color: var(--accent);
   }
 
-  .error {
+  .result {
     flex: 1;
+  }
+
+  .error {
     color: #c0392b;
   }
 </style>

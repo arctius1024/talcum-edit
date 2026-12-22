@@ -42,6 +42,14 @@ export interface Settings {
   language: string;
 }
 
+/** Per-project backup configuration. */
+export interface BackupConfig {
+  /** Folder to back up into; empty when backups are off. */
+  folder: string;
+  /** Minutes between backups while the project is open; 0 for only when opening and closing it. */
+  intervalMinutes: number;
+}
+
 export interface Manifest {
   version: number;
   title: string;
@@ -49,6 +57,7 @@ export interface Manifest {
   dailyGoal: number | null;
   sessionGoal: number | null;
   settings: Settings;
+  backup: BackupConfig;
   chapters: Chapter[];
 }
 
@@ -167,6 +176,29 @@ export const readTrash = (root: string, name: string) => invoke<string>("read_tr
 
 /** Moves a trash item back into `scenes/`; the caller inserts the returned entry into the manifest. */
 export const restoreTrash = (root: string, name: string) => invoke<Restored>("restore_trash", { root, name });
+
+export interface Backup {
+  /** Folder name: local time as `YYYY-MM-DD_HHMMSS`. */
+  name: string;
+  path: string;
+  /** Words in the manuscript. */
+  words: number;
+  bytes: number;
+}
+
+/** Copies the project into a folder `name` (see `backupName`); false if nothing changed since the newest backup. */
+export const backUpProject = (root: string, folder: string, name: string) =>
+  invoke<boolean>("back_up_project", { root, folder, name });
+
+/** The project's backups in `folder`, newest first. */
+export const listBackups = (root: string, folder: string) => invoke<Backup[]>("list_backups", { root, folder });
+
+/** Copies the backup at path `source` into `target` (new or empty); returns the new project root. */
+export const restoreBackup = (source: string, target: string) =>
+  invoke<string>("restore_backup", { source, target });
+
+/** Whether an `openProject` rejection means the folder is a backup, which must be restored elsewhere first. */
+export const isBackup = (e: unknown) => String(e).startsWith("backup:");
 
 export const readHistory = (root: string) => invoke<History>("read_history", { root });
 

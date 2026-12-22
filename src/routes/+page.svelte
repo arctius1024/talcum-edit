@@ -10,8 +10,10 @@
   import ImportDialog from "#lib/ImportDialog.svelte";
   import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
   import SnapshotDialog from "#lib/SnapshotDialog.svelte";
+  import BackupDialog from "#lib/BackupDialog.svelte";
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
+  import { backupName } from "#lib/backups.ts";
   import { isLargeDeletion } from "#lib/snapshots.ts";
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
@@ -23,6 +25,8 @@
 
   const LAST_PROJECT_KEY = "talcum.lastProject";
   const SAVE_DELAY_MS = 800;
+  /** Longest the window waits for the closing backup, e.g. on a stalled network drive. */
+  const CLOSE_BACKUP_MS = 15_000;
 
   let root = $state<string | null>(null);
   let manifest = $state<Manifest | null>(null);
@@ -43,6 +47,11 @@
   let showSettings = $state(false);
   let showShortcuts = $state(false);
   let showTrash = $state(false);
+  let showBackups = $state(false);
+  let backupsRunning = $state(0);
+  let backupError = $state("");
+  /** Bumped when a backup finishes, so the dialog reloads its list. */
+  let backupRevision = $state(0);
   /** The open scene's text when the snapshots dialog opened or last restored; null when closed. */
   let snapshotText = $state<string | null>(null);
   /** Bumped when a snapshot is taken outside the dialog, so it reloads its list. */
@@ -177,6 +186,64 @@
     editor.restore(active.scene.id, text);
     snapshotText = text;
     notify(`Restored “${active.scene.title}”. Undo (Ctrl+Z) or the snapshot list can bring the previous text back.`);
+  }
+
+  // ---- Backups ----------------------------------------------------------------
+
+  /** When a backup was last started for the open project, in unix ms. */
+  let lastBackupAt = 0;
+
+  /** Saves everything, then backs up the open project if backups are on and it changed. */
+  async function backUp() {
+    if (!root || !manifest?.backup.folder) return;
+    const projectRoot = root;
+    const { title, backup } = manifest;
+    const folder = backup.folder;
+    const isCurrent = () => root === projectRoot && manifest?.backup.folder === folder;
+    lastBackupAt = Date.now();
+    backupsRunning++;
+    try {
+      await flush();
+      await api.backUpProject(projectRoot, folder, backupName());
+      if (isCurrent()) backupError = "";
+    } catch (e) {
+      if (isCurrent()) backupError = String(e);
+      notify(`Could not back up “${title}”: ${e}`);
+    } finally {
+      backupsRunning--;
+      backupRevision++;
+    }
+  }
+
+  /** Called every minute. */
+  function backUpIfDue() {
+    const minutes = manifest?.backup.intervalMinutes ?? 0;
+    if (minutes > 0 && backupsRunning === 0 && Date.now() - lastBackupAt >= minutes * 60_000) backUp();
+  }
+
+  async function setBackup(patch: Partial<api.BackupConfig>) {
+    if (!manifest) return;
+    Object.assign(manifest.backup, patch);
+    await persistManifest();
+    if (patch.folder === undefined) return;
+    backupError = "";
+    await backUp();
+  }
+
+  async function chooseBackupFolder() {
+    const folder = await open({ directory: true, title: "Choose a folder to keep backups in" });
+    if (typeof folder === "string") await setBackup({ folder });
+  }
+
+  /** Copies a backup into a folder the user picks and opens it as a project. */
+  async function restoreBackup(path: string) {
+    const target = await open({ directory: true, title: "Choose a new or empty folder for the restored project" });
+    if (typeof target !== "string") return;
+    try {
+      await loadProject(await api.restoreBackup(path, target));
+    } catch (e) {
+      await message(String(e), { title: "Could not restore the backup", kind: "error" });
+    }
   }
 
   // ---- External changes -----------------------------------------------------
@@ -381,6 +448,7 @@
   async function closeProject() {
     if (!root) return;
     await flush();
+    backUp(); // finishes in the background
     localStorage.removeItem(LAST_PROJECT_KEY);
     root = null;
     manifest = null;
@@ -390,16 +458,27 @@
     dictionary = [];
     sessionSnapshots = new Set();
     snapshotText = null;
-    showGoals = showInspector = showSettings = showTrash = false;
+    showGoals = showInspector = showSettings = showTrash = showBackups = false;
+    backupError = "";
     await getCurrentWindow().setTitle("Talcum");
   }
 
   async function loadProject(path: string) {
     await flush();
+    backUp(); // the project being left; finishes in the background
     let project: api.Project;
     try {
       project = await api.openProject(path);
     } catch (e) {
+      if (api.isBackup(e)) {
+        const restore = await ask(
+          "This folder is a backup. To keep it intact, Talcum doesn't open backups directly.\n\n" +
+            "Restore it into a new folder and open that?",
+          { title: "Open a backup", okLabel: "Choose a folder…", cancelLabel: "Cancel" },
+        );
+        if (restore) await restoreBackup(path);
+        return;
+      }
       localStorage.removeItem(LAST_PROJECT_KEY);
       await message(String(e), { title: "Could not open project", kind: "error" });
       return;
@@ -433,11 +512,14 @@
     showGoals = false;
     showSettings = false;
     showTrash = false;
+    showBackups = false;
+    backupError = "";
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
     const first = project.manifest.chapters.flatMap((c) => c.scenes)[0];
     if (first) await selectScene(first.id);
+    backUp(); // not awaited: may be slow
   }
 
   async function chooseProject() {
@@ -715,9 +797,15 @@
     const last = localStorage.getItem(LAST_PROJECT_KEY);
     if (last) loadProject(last);
     // Make sure the last keystrokes hit the disk before the window closes.
-    const unlisten = getCurrentWindow().onCloseRequested(() => flush());
+    const unlisten = getCurrentWindow().onCloseRequested(async () => {
+      await flush();
+      await Promise.race([backUp(), new Promise((done) => setTimeout(done, CLOSE_BACKUP_MS))]);
+    });
     // Roll "today" over at midnight even if nothing is typed.
-    const clock = setInterval(() => (today = localDate()), 60_000);
+    const clock = setInterval(() => {
+      today = localDate();
+      backUpIfDue();
+    }, 60_000);
     return () => {
       unlistenChanges.then((f) => f());
       unwatchTheme();
@@ -772,6 +860,7 @@
         onImport={chooseImport}
         onCloseProject={closeProject}
         onShowTrash={() => (showTrash = true)}
+        onShowBackups={() => (showBackups = true)}
         onShowShortcuts={() => (showShortcuts = true)}
       />
     {/if}
@@ -816,6 +905,11 @@
       {/if}
       {#if historyError}
         <span class="history-error" title={`Writing history is not being saved: ${historyError}`}>history ⚠</span>
+      {/if}
+      {#if backupError}
+        <button class="toggle history-error" title={`The last backup failed: ${backupError}`} onclick={() => (showBackups = true)}>
+          backup ⚠
+        </button>
       {/if}
       <span class="goal-anchor">
         <button class="goal-toggle" onclick={() => (showGoals = !showGoals)} aria-label="Goals and writing history">
@@ -878,6 +972,24 @@
       onRestore={restoreFromTrash}
       onClose={() => {
         showTrash = false;
+        editor?.focus();
+      }}
+    />
+  {/if}
+  {#if showBackups}
+    <BackupDialog
+      {root}
+      config={manifest.backup}
+      running={backupsRunning > 0}
+      error={backupError}
+      revision={backupRevision}
+      onChooseFolder={chooseBackupFolder}
+      onTurnOff={() => setBackup({ folder: "" })}
+      onSetInterval={(intervalMinutes) => setBackup({ intervalMinutes })}
+      onBackUp={backUp}
+      onRestore={(backup) => restoreBackup(backup.path)}
+      onClose={() => {
+        showBackups = false;
         editor?.focus();
       }}
     />

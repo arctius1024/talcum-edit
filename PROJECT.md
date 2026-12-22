@@ -33,7 +33,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, backup: { folder, intervalMinutes }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   .trash/          deleted scenes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
@@ -60,6 +60,8 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Importer splits with `pulldown-cmark` but detects front matter itself | pulldown-cmark's YAML metadata option recognises a block after *any* `---` (no start-of-file check), which would swallow a chapter that begins right after a break. Front matter is only accepted at the top of the file and only if every line looks like YAML. |
 | 2026-12-21 | Snapshots are full plain-text copies in `.talcum/snapshots/`, not diffs or git objects | Scenes are small; full copies stay readable without Talcum and can't be corrupted by a broken delta chain. Automatic ones are deduplicated and capped (30 per scene, extras to `.trash/`). |
 | 2026-12-21 | Snapshot comparison uses `@codemirror/merge` side by side | Same editor stack; word-level highlighting and per-change revert allow restoring one passage rather than the whole scene. |
+| 2026-12-21 | Backups are dated full copies in a user-chosen folder, not git commits | Doesn't assume git is installed or understood, works with any drive or synced folder, and each backup is a complete project readable without Talcum. Git could be added later as a separate option. |
+| 2026-12-21 | Old backups are thinned out by real deletion | The one exception to "never delete": they are Talcum's own redundant copies and would otherwise grow without limit. Only dated folders beside a `talcum-backups.json` marker are ever removed. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -138,11 +140,11 @@ Plan:
   byte-for-byte accounting of the source; non-empty target refused; source
   file hash unchanged after import.
 
-### Phase 2 — Safety & history
+### Phase 2 — Safety & history ✅
 
 - [x] Scene snapshots (manual + automatic before big edits), compare & restore
 - [x] Trash browser with restore
-- [ ] Optional automatic git commits / backup-to-folder on interval
+- [x] Optional automatic backup to a folder, on an interval and on open/close (git commits deferred)
 
 Snapshots (done):
 
@@ -207,6 +209,33 @@ Trash browser (done):
   and skips sidecars/temp files; restore keeps the original name or picks a
   new one on a clash; invalid names rejected.
 
+Backups (done):
+
+- **Off until a folder is chosen** (project menu → Backups…). Folder and
+  interval are stored per project in `talcum.json`.
+- **Layout.** `<folder>/<project> backups/YYYY-MM-DD_HHMMSS/` (local time),
+  each a complete project: manifest, `scenes/`, `.talcum/`, `.trash/`. Other
+  files in the project folder are not copied. `talcum-backups.json` records
+  the path of the project the backups belong to, so projects with the same
+  name stay apart.
+- **When.** After opening, every 10/30/60 minutes (or not at all), and on
+  closing or switching projects and quitting; skipped if every file matches
+  the newest backup. Quitting waits at most 15 s for it.
+- **Never half-written.** Copied to `.tmp-…`, flushed, then renamed.
+- **Missing folder** (e.g. an unplugged drive) is an error and is never
+  created; failures show in the status bar and the dialog.
+- **Thinning.** Kept: the 20 newest, the last of each of the 30 latest days
+  with backups, and the last of every month.
+- **Restore** copies a backup into a new or empty folder and opens it; the
+  current project is untouched. Backups can't be opened in place (edits would
+  be lost to thinning): opening one offers to restore it, which also works
+  when the original project is gone.
+- **Commands.** `back_up_project(root, folder, name)` → false if unchanged;
+  `list_backups(root, folder)`; `restore_backup(source, target)`.
+- **Tests:** unchanged skipped; restore round trip; opening in place refused;
+  same-named projects; missing/nested folder; thinning policy; pruning
+  touches only backups; crash leftovers.
+
 ### Phase 3 — Navigation & research
 
 - [ ] Project-wide search & replace (Rust side, e.g. `tantivy` or simple scan)
@@ -248,6 +277,10 @@ Trash browser (done):
   hold the previous text of other scenes changed on disk).
 - Restoring a snapshot doesn't count towards writing history, but undoing a
   restore does (it looks like ordinary editing).
+- Backups are full copies, not deduplicated, so each includes all snapshots and
+  trash. The backup folder is stored as an absolute path in the manifest, so it
+  must be chosen again on another machine. Moving or renaming the project
+  starts a new set of backups; the old set stays but isn't listed or thinned.
 - Writing history counts words typed in Talcum (per-edit deltas), not external
   edits; days are keyed by the machine's local date at the time of typing.
 

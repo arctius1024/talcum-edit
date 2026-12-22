@@ -10,6 +10,7 @@
 //!   .talcum/         growing per-project data (writing history, dictionary, snapshots)
 //! ```
 
+mod backup;
 mod import;
 mod snapshot;
 mod spell;
@@ -87,6 +88,8 @@ struct Manifest {
     session_goal: Option<u32>,
     #[serde(default)]
     settings: Settings,
+    #[serde(default)]
+    backup: backup::BackupConfig,
     chapters: Vec<Chapter>,
 }
 
@@ -221,6 +224,7 @@ fn create_scene_file(root: &Path, title: &str) -> CmdResult<Scene> {
 #[tauri::command]
 fn open_project(root: String) -> CmdResult<Project> {
     let root_path = Path::new(&root);
+    backup::refuse_backup(root_path)?;
     fs::create_dir_all(root_path.join(SCENES_DIR)).map_err(err)?;
 
     let manifest_path = root_path.join(MANIFEST_FILE);
@@ -239,6 +243,7 @@ fn open_project(root: String) -> CmdResult<Project> {
             daily_goal: None,
             session_goal: None,
             settings: Settings::default(),
+            backup: backup::BackupConfig::default(),
             chapters: vec![Chapter {
                 id: new_id(),
                 title: "Chapter 1".into(),
@@ -433,6 +438,9 @@ pub fn run() {
             trash::read_trash,
             trash::restore_trash,
             stash_version,
+            backup::back_up_project,
+            backup::list_backups,
+            backup::restore_backup,
             import::preview_import,
             import::import_markdown,
             snapshot::take_snapshot,
@@ -519,6 +527,7 @@ mod tests {
             (None, None, None)
         );
         assert_eq!(m.settings, Settings::default());
+        assert_eq!(m.backup, backup::BackupConfig::default());
     }
 
     #[test]

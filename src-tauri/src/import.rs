@@ -357,6 +357,7 @@ pub fn import_markdown(source: String, target: String, title: String) -> CmdResu
             daily_goal: None,
             session_goal: None,
             settings: Settings::default(),
+            backup: Default::default(),
             chapters,
         },
     )?;

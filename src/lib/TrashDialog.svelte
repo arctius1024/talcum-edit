@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as api from "./api.ts";
+  import { formatSize } from "./backups.ts";
   import { formatTime } from "./snapshots.ts";
 
   let {
@@ -53,12 +54,6 @@
 
   function restoreLabel(item: api.TrashItem) {
     return item.kind === "scene" && item.origin ? `Restore to “${item.origin.chapterTitle}”` : "Restore as new scene";
-  }
-
-  function size(bytes: number) {
-    if (bytes < 1024) return `${bytes} bytes`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
 
   async function reload() {
@@ -145,7 +140,7 @@
         <span class="error">{error}</span>
       {:else if trash}
         <span class="where" title="Talcum never deletes anything in the trash; empty the folder yourself if you need the space.">
-          {trash.items.length} item{trash.items.length === 1 ? "" : "s"} · {size(trash.bytes)} · {trash.path}
+          {trash.items.length} item{trash.items.length === 1 ? "" : "s"} · {formatSize(trash.bytes)} · {trash.path}
         </span>
       {/if}
       <span class="spacer"></span>

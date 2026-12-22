@@ -34,6 +34,7 @@ src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchan
 src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
 src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
+src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore to a new folder
 src-tauri/src/import.rs     markdown manuscript importer (one chapter per `---`); never writes the source
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
@@ -51,6 +52,8 @@ src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply
 src/lib/TrashDialog.svelte     trash browser: items, preview, restore (placement done by the page)
+src/lib/backups.ts          backup intervals, folder name <-> time, size formatting
+src/lib/BackupDialog.svelte    backup folder/interval, backup list, restore a copy
 src/lib/ImportDialog.svelte    import preview (chapters, word check) before choosing a folder
 src/lib/shortcuts.ts        every keyboard shortcut (keys, description, matcher); drives the F1 dialog
 src/lib/ShortcutsDialog.svelte F1 shortcut reference
@@ -61,7 +64,8 @@ src/app.css                 theme variables; light default, dark/sepia via :root
 ## Conventions
 
 - **Data safety first.** All file writes go through `write_atomic`. Never delete
-  user files — move to `.trash/`. Validate any frontend-supplied file name with
+  user files — move to `.trash/`. (Sole exception: `backup.rs` thins out old
+  backups it made itself.) Validate any frontend-supplied file name with
   `scene_path` (rejects separators, leading dots). Scene reads/writes go
   through `read_scene_text` / `SceneWatch::write` so external-change
   detection knows what Talcum itself wrote.

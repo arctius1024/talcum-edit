@@ -223,6 +223,14 @@
     view.focus();
   }
 
+  /** Carries a scene's or note's state over to a new key, e.g. after a file is renamed. */
+  export function rekey(from: string, to: string) {
+    const state = states.get(from);
+    states.delete(from);
+    if (state) states.set(to, state);
+    if (currentKey === from) currentKey = to;
+  }
+
   /** Drops cached state, e.g. after a scene is deleted. */
   export function forget(key: string) {
     states.delete(key);

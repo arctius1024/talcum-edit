@@ -16,6 +16,7 @@ export type ShortcutId =
   | "search"
   | "corkboard"
   | "outline"
+  | "notes"
   | "binder"
   | "inspector"
   | "typewriter"
@@ -101,6 +102,13 @@ export const SHORTCUTS: Shortcut[] = [
     description: "Outline: scenes as rows with their synopses",
     group: "View",
     matches: ctrl("o", { alt: true, code: "KeyO" }),
+  },
+  {
+    id: "notes",
+    keys: "Ctrl+Alt+N",
+    description: "Notes: characters, places and research",
+    group: "View",
+    matches: ctrl("n", { alt: true, code: "KeyN" }),
   },
   { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder", group: "View", matches: ctrl("\\") },
   {

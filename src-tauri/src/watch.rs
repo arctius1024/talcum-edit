@@ -1,12 +1,14 @@
-//! Detects scene files changed outside Talcum.
+//! Detects scene and note files changed outside Talcum.
 //!
-//! Talcum records a hash of each scene as it last read or wrote it. A
+//! Scenes are keyed by file name, notes by project path (`notes/…`). Talcum
+//! records a hash of each file as it last read or wrote it. A
 //! filesystem event only counts as external if the file on disk no longer
 //! matches that record, so Talcum's own saves are ignored. Saves are refused
 //! with a `CONFLICT` error when the file changed underneath us, so an external
 //! edit is never silently overwritten.
 
-use crate::{CmdResult, SCENES_DIR, count_words, err, scene_path, write_atomic};
+use crate::notes::{self, NOTES_DIR};
+use crate::{CmdResult, SCENES_DIR, content_path, count_words, err, write_atomic};
 use notify::event::{AccessKind, AccessMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
@@ -64,7 +66,7 @@ impl SceneWatch {
     }
 
     /// Makes `root` the watched project, forgetting everything known about the last one.
-    fn reset(&self, root: &Path) {
+    pub fn reset(&self, root: &Path) {
         let old = {
             let mut w = self.lock();
             w.root = Some(root.to_path_buf());
@@ -106,10 +108,14 @@ impl SceneWatch {
         }
     }
 
-    /// Writes a scene, refusing if it changed on disk since Talcum last read or
+    /// Writes a scene or note, refusing if it changed on disk since Talcum last read or
     /// wrote it, unless `force`. A file deleted externally is simply recreated.
     pub fn write(&self, root: &Path, file: &str, contents: &[u8], force: bool) -> CmdResult<()> {
-        let path = scene_path(root, file)?;
+        let path = content_path(root, file)?;
+        if notes::is_note(file) {
+            // Its folder may have been removed along with it.
+            fs::create_dir_all(path.parent().ok_or("bad path")?).map_err(err)?;
+        }
         // Held across the write so the watcher never compares against a stale record.
         let mut w = self.lock();
         let watched = w.root.as_deref() == Some(root);
@@ -134,11 +140,11 @@ impl SceneWatch {
         result
     }
 
-    /// The event to report for a change at `path`, if it is a scene of the
+    /// The event to report for a change at `path`, if it is a scene or note of the
     /// watched project whose contents differ from what Talcum last saw.
     fn external_change(&self, path: &Path) -> Option<SceneChanged> {
-        let file = path.file_name()?.to_str()?;
-        if !file.ends_with(".md") || file.starts_with('.') {
+        let name = path.file_name()?.to_str()?;
+        if !name.ends_with(".md") || name.starts_with('.') {
             return None; // temp files from atomic writes, editor swap files, ...
         }
         let text = match fs::read_to_string(path) {
@@ -148,15 +154,17 @@ impl SceneWatch {
         };
         let w = self.lock();
         let root = w.root.as_deref()?;
-        if path.parent() != Some(&root.join(SCENES_DIR)) {
-            return None;
-        }
-        if w.known.get(file) == Some(&text.as_deref().map(|t| hash(t.as_bytes()))) {
+        let file = if path.parent() == Some(&root.join(SCENES_DIR)) {
+            name.to_owned()
+        } else {
+            notes::note_file(root, path)?
+        };
+        if w.known.get(&file) == Some(&text.as_deref().map(|t| hash(t.as_bytes()))) {
             return None; // Talcum's own write, or no real change
         }
         Some(SceneChanged {
             root: root.to_string_lossy().into_owned(),
-            file: file.to_owned(),
+            file,
             words: text.as_deref().map(count_words),
         })
     }
@@ -175,7 +183,7 @@ fn is_content_event(kind: &EventKind) -> bool {
     )
 }
 
-/// Starts watching `root`'s scenes folder, replacing any previous watch.
+/// Starts watching `root`'s scenes and notes, replacing any previous watch.
 /// External changes are emitted as `scene-changed` events; a single save may
 /// emit several, the last reflecting the final contents.
 #[tauri::command]
@@ -201,6 +209,11 @@ pub fn watch_project(
     .map_err(err)?;
     watcher
         .watch(&root.join(SCENES_DIR), RecursiveMode::NonRecursive)
+        .map_err(err)?;
+    let notes = root.join(NOTES_DIR);
+    fs::create_dir_all(&notes).map_err(err)?;
+    watcher
+        .watch(&notes, RecursiveMode::Recursive)
         .map_err(err)?;
     let mut w = watch.lock();
     if w.root.as_deref() == Some(root.as_path()) {
@@ -313,6 +326,16 @@ mod tests {
         watch.note_removed(&root, "b.md");
         fs::remove_file(scenes.join("b.md")).unwrap();
         assert_eq!(watch.external_change(&scenes.join("b.md")), None);
+
+        let places = root.join(NOTES_DIR).join("Places");
+        fs::create_dir_all(&places).unwrap();
+        fs::write(places.join("Quay.md"), "cold water").unwrap();
+        let change = watch.external_change(&places.join("Quay.md")).unwrap();
+        assert_eq!(change.file, "notes/Places/Quay.md");
+        watch
+            .write(&root, "notes/Places/Quay.md", b"warm", false)
+            .unwrap();
+        assert_eq!(watch.external_change(&places.join("Quay.md")), None);
 
         fs::write(scenes.join("a.md.tmp"), "x").unwrap();
         assert_eq!(

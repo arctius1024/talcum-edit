@@ -3,8 +3,10 @@
 //! Nothing in Talcum is deleted, only moved here: trashed scenes, versions
 //! set aside when resolving a conflict, and pruned or deleted snapshots.
 //! Trashed scenes get a `<name>.json` sidecar recording their manifest entry
-//! and position, so they can be put back where they were.
+//! and position, so they can be put back where they were; trashed notes
+//! (`<stamp>-note.<Title>.md`) get one recording their path.
 
+use crate::notes::{free_file, note_path};
 use crate::watch::SceneWatch;
 use crate::{
     CmdResult, Scene, SceneStatus, TRASH_DIR, count_words, err, new_id, scene_path, trash_dir,
@@ -25,6 +27,13 @@ pub struct SceneOrigin {
     pub scene_index: usize,
 }
 
+/// The sidecar of a trashed note.
+#[derive(Serialize, Deserialize)]
+struct NoteOrigin {
+    /// Its project path, e.g. `notes/Characters/Mara.md`.
+    note: String,
+}
+
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum TrashKind {
@@ -34,6 +43,8 @@ pub enum TrashKind {
     Version,
     /// A pruned or deleted snapshot (`label` is its id).
     Snapshot,
+    /// A deleted note, or a version of one from a conflict (`label` is its title).
+    Note,
     Other,
 }
 
@@ -52,6 +63,8 @@ pub struct TrashItem {
     /// Start of the first non-blank line.
     excerpt: String,
     origin: Option<SceneOrigin>,
+    /// For notes: the project path to restore to.
+    note: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -120,6 +133,86 @@ pub fn trash_scene(
     trash_scene_file(&watch, Path::new(&root), &file, origin.as_ref())
 }
 
+/// Where to put a note in the trash: a free `<stamp>-note[-n].<Title>.md`, with
+/// its sidecar already written.
+fn note_dest(root: &Path, file: &str) -> CmdResult<PathBuf> {
+    let path = note_path(root, file)?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let trash = trash_dir(root)?;
+    let stamp = unix_stamp();
+    let dest = (1..)
+        .map(|n| match n {
+            1 => trash.join(format!("{stamp}-note.{name}")),
+            _ => trash.join(format!("{stamp}-note-{n}.{name}")),
+        })
+        .find(|p| !p.exists())
+        .expect("unbounded range");
+    let origin = NoteOrigin {
+        note: file.to_owned(),
+    };
+    let json = serde_json::to_string_pretty(&origin).map_err(err)?;
+    write_atomic(&sidecar(&dest), json.as_bytes())?;
+    Ok(dest)
+}
+
+fn trash_note_file(watch: &SceneWatch, root: &Path, file: &str) -> CmdResult<()> {
+    let src = note_path(root, file)?;
+    if !src.exists() {
+        return Ok(());
+    }
+    let dest = note_dest(root, file)?;
+    let previous = watch.note_removed(root, file);
+    let result = fs::rename(&src, &dest).map_err(err);
+    if result.is_err() {
+        watch.restore(root, file, previous);
+        let _ = fs::remove_file(sidecar(&dest));
+    }
+    result
+}
+
+/// Moves a note into `.trash/`.
+#[tauri::command]
+pub fn trash_note(watch: tauri::State<SceneWatch>, root: String, file: String) -> CmdResult<()> {
+    trash_note_file(&watch, Path::new(&root), &file)
+}
+
+/// Saves `content` in `.trash/` as if it were a deleted note `file`, e.g. to
+/// keep the version not chosen when resolving a conflict.
+#[tauri::command]
+pub fn stash_note(root: String, file: String, content: String) -> CmdResult<()> {
+    write_atomic(&note_dest(Path::new(&root), &file)?, content.as_bytes())
+}
+
+fn restore_note_file(watch: &SceneWatch, root: &Path, name: &str) -> CmdResult<String> {
+    let src = trash_path(root, name)?;
+    let text = fs::read(&src).map_err(err)?;
+    let (_, kind, _, title) = classify(name);
+    if kind != TrashKind::Note {
+        return Err(format!("not a note: {name:?}"));
+    }
+    let file = free_file(root, &note_origin(&src, &title))?;
+    let dest = note_path(root, &file)?;
+    fs::create_dir_all(dest.parent().ok_or("bad path")?).map_err(err)?;
+    let previous = watch.note_read(root, &file, Some(&text));
+    if let Err(e) = fs::rename(&src, &dest) {
+        watch.restore(root, &file, previous);
+        return Err(err(e));
+    }
+    let _ = fs::remove_file(sidecar(&src));
+    Ok(file)
+}
+
+/// Moves a note from the trash back to its folder (numbered if its name is
+/// taken) and returns its project path.
+#[tauri::command]
+pub fn restore_note(
+    watch: tauri::State<SceneWatch>,
+    root: String,
+    name: String,
+) -> CmdResult<String> {
+    restore_note_file(&watch, Path::new(&root), &name)
+}
+
 /// Splits a trash file name into (stamp, kind, scene file, label).
 fn classify(name: &str) -> (u64, TrashKind, Option<String>, String) {
     let base = name.strip_suffix(".md").unwrap_or(name);
@@ -129,6 +222,13 @@ fn classify(name: &str) -> (u64, TrashKind, Option<String>, String) {
     else {
         return (0, TrashKind::Other, None, String::new());
     };
+    // Scene files are named by uuid, so none is called `note`.
+    if let Some((stem, title)) = rest.split_once('.')
+        && (stem == "note" || stem.starts_with("note-"))
+        && !title.is_empty()
+    {
+        return (stamp, TrashKind::Note, None, title.to_owned());
+    }
     let (kind, stem, label) = match rest.split_once('.') {
         None => (TrashKind::Scene, rest, ""),
         Some((stem, suffix)) => match suffix.strip_prefix("snapshot-") {
@@ -173,6 +273,14 @@ fn read_origin(path: &Path) -> Option<SceneOrigin> {
     serde_json::from_str(&fs::read_to_string(sidecar(path)).ok()?).ok()
 }
 
+/// The path a trashed note came from; `notes/<Title>.md` if its sidecar is missing.
+fn note_origin(path: &Path, title: &str) -> String {
+    fs::read_to_string(sidecar(path))
+        .ok()
+        .and_then(|t| serde_json::from_str::<NoteOrigin>(&t).ok())
+        .map_or_else(|| format!("notes/{title}.md"), |o| o.note)
+}
+
 fn list(root: &Path) -> CmdResult<Trash> {
     let dir = root.join(TRASH_DIR);
     let mut trash = Trash {
@@ -206,6 +314,7 @@ fn list(root: &Path) -> CmdResult<Trash> {
         } else {
             None
         };
+        let note = (kind == TrashKind::Note).then(|| note_origin(&path, &label));
         trash.items.push(TrashItem {
             words: count_words(&text),
             excerpt: excerpt(&text),
@@ -215,6 +324,7 @@ fn list(root: &Path) -> CmdResult<Trash> {
             scene_file,
             label,
             origin,
+            note,
         });
     }
     trash
@@ -227,6 +337,9 @@ fn restore(watch: &SceneWatch, root: &Path, name: &str) -> CmdResult<Restored> {
     let src = trash_path(root, name)?;
     let text = fs::read_to_string(&src).map_err(err)?;
     let (_, kind, scene_file, label) = classify(name);
+    if kind == TrashKind::Note {
+        return Err(format!("not a scene: {name:?}"));
+    }
     let origin = if kind == TrashKind::Scene {
         read_origin(&src)
     } else {
@@ -409,6 +522,49 @@ mod tests {
             (Some("a.md"), "disk")
         );
         assert_ne!(version.scene.file, "a.md");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn trashes_and_restores_notes() {
+        let (root, watch) = project();
+        for folder in ["Characters", "Places"] {
+            let file = format!("notes/{folder}/St. Mara.md");
+            watch.write(&root, &file, folder.as_bytes(), false).unwrap();
+            trash_note_file(&watch, &root, &file).unwrap();
+        }
+        let r = root.to_string_lossy().into_owned();
+        stash_note(
+            r,
+            "notes/Places/St. Mara (disk version).md".into(),
+            "v".into(),
+        )
+        .unwrap();
+        let items = list(&root).unwrap().items;
+        assert_eq!(items.len(), 3, "same name, same second: none overwritten");
+        assert!(items.iter().all(|i| i.kind == TrashKind::Note));
+
+        let of = |note: &str| {
+            items
+                .iter()
+                .find(|i| i.note.as_deref() == Some(note))
+                .unwrap()
+        };
+        let mara = of("notes/Places/St. Mara.md");
+        assert_eq!(mara.label, "St. Mara");
+        assert!(restore(&watch, &root, &mara.name).is_err(), "not a scene");
+        watch
+            .write(&root, "notes/Places/St. Mara.md", b"new", false)
+            .unwrap();
+        let file = restore_note_file(&watch, &root, &mara.name).unwrap();
+        assert_eq!(file, "notes/Places/St. Mara 2.md");
+        assert_eq!(fs::read_to_string(root.join(&file)).unwrap(), "Places");
+
+        // Without its sidecar a note goes straight into `notes/`.
+        let other = &of("notes/Characters/St. Mara.md").name;
+        fs::remove_file(sidecar(&root.join(TRASH_DIR).join(other))).unwrap();
+        let file = restore_note_file(&watch, &root, other).unwrap();
+        assert_eq!(file, "notes/St. Mara.md");
         fs::remove_dir_all(root).unwrap();
     }
 

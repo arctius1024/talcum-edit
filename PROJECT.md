@@ -35,13 +35,15 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 my-novel/
   talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, backup: { folder, intervalMinutes }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
-  .trash/          deleted scenes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
+  notes/<folder>/<Title>.md   notes, named by title (Characters, Places, Research, or any other folder)
+  .trash/          deleted scenes and notes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
   .talcum/dictionary.txt project spellcheck words, one per line (sorted, deduped)
   .talcum/snapshots/<scene-stem>/<unix-ms>.md   scene snapshots (verbatim text) + index.json { version, snapshots: [{ id, created, kind, label, words }] }
 ```
 
 Scene file names are opaque ids so renames/reorders only touch the manifest.
+Notes are the opposite: the file name is the title and there is no manifest entry.
 
 ## Decision log
 
@@ -63,6 +65,7 @@ Scene file names are opaque ids so renames/reorders only touch the manifest.
 | 2026-12-21 | Backups are dated full copies in a user-chosen folder, not git commits | Doesn't assume git is installed or understood, works with any drive or synced folder, and each backup is a complete project readable without Talcum. Git could be added later as a separate option. |
 | 2026-12-21 | Old backups are thinned out by real deletion | The one exception to "never delete": they are Talcum's own redundant copies and would otherwise grow without limit. Only dated folders beside a `talcum-backups.json` marker are ever removed. |
 | 2026-12-22 | Project search is a plain scan with the `regex` crate, not an index (`tantivy`) | A novel is a few MB, so a scan is fast enough, always current, and leaves nothing to keep in sync. |
+| 2026-12-24 | Notes are `notes/<folder>/<Title>.md`, listed from disk rather than in the manifest | Readable without Talcum, and `[[Title]]` links will also work in Obsidian. Files added or renamed elsewhere simply show up. The cost: renaming a note will have to update links to it. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -248,7 +251,7 @@ Backups (done):
 
 - [x] Project-wide search & replace
 - [x] Corkboard / outline view of synopses
-- [ ] Notes section (characters, places, research) separate from manuscript
+- [x] Notes section (characters, places, research) separate from manuscript
 - [ ] `[[wiki-links]]` between notes and scenes, backlinks
 
 Search & replace (done):
@@ -285,6 +288,29 @@ Corkboard & outline (done):
   Chapters are moved, and scenes deleted, in the binder.
 - The view isn't remembered: a project always opens in the editor.
 
+Notes (done):
+
+- **Notes view** (`Ctrl+Alt+N`, "notes" in the status bar, or the project
+  menu): the list takes the binder's place and the open note the editor's. The
+  open note and undo history are kept while switching to the manuscript and back.
+- **Folders.** Characters, Places and Research are always offered; other
+  folders in `notes/`, nested ones too, are listed as found. Hidden folders
+  (`.obsidian`) and files other than markdown are ignored, but backed up.
+- **Titles are file names,** so they can't contain `/ \ : * ? " < > | # ^ [ ]`
+  and must be unique in their folder, ignoring case. Renaming or moving never
+  replaces a file.
+- **Safety as for scenes:** autosave, atomic writes, refusal to overwrite
+  outside changes (the version not kept goes to the trash), trash with restore
+  to the original folder, and backups. A note moved or deleted by another
+  program while open is closed, unless it has unsaved edits.
+- Words in notes don't count towards the manuscript, goals or writing history.
+- **Commands.** `list_notes(root)`; `new_note(root, folder)`;
+  `rename_note(root, file, folder, title)`; `trash_note(root, file)`;
+  `stash_note(root, file, content)`; `restore_note(root, name)`; text goes
+  through `read_scene` / `write_scene`.
+- **Tests:** paths escaping `notes/`; listing; naming, clashes and case-only
+  renames; outside edits noticed across a rename; trash round trip; backups.
+
 ### Phase 4 — Output
 
 - [ ] Compile manuscript: choose chapters/scenes, separators, front matter
@@ -305,6 +331,9 @@ Corkboard & outline (done):
   save wins). Scene files are watched.
 - Scene conflicts are resolved by keeping one version (the other goes to
   `.trash/`), not by merging line by line.
+- Notes have no snapshots, and project search covers scenes only.
+- Restoring a backup in place leaves notes as they are; "Open a copy" has the
+  old ones.
 - Manifest is rewritten in full on every binder change.
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).

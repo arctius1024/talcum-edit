@@ -31,8 +31,9 @@ Rust changes require restarting `tauri dev` (frontend hot-reloads, backend doesn
 ```text
 src-tauri/src/lib.rs        Tauri commands, project format, atomic writes, app setup
 src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchant redirection, Linux)
-src-tauri/src/watch.rs      scene file watcher + conflict-checked scene writes
+src-tauri/src/watch.rs      scene/note file watcher + conflict-checked writes
 src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
+src-tauri/src/notes.rs      notes/ folder: listing, titles, path validation, create/rename
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
 src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore in place or to a new folder
 src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a replace
@@ -51,6 +52,7 @@ src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callb
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page
 src/lib/Planner.svelte      corkboard / outline of synopses, shown over the (still mounted) editor
+src/lib/Notes.svelte        notes list + own Editor and autosave, over the scene editor; stays mounted
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply
@@ -69,7 +71,9 @@ src/app.css                 theme variables; light default, dark/sepia via :root
 - **Data safety first.** All file writes go through `write_atomic`. Never delete
   user files — move to `.trash/`. (Sole exception: `backup.rs` thins out old
   backups it made itself.) Validate any frontend-supplied file name with
-  `scene_path` (rejects separators, leading dots). Scene reads/writes go
+  `scene_path` (rejects separators, leading dots), or `note_path` for notes,
+  which are named by project path (`notes/<folder>/<Title>.md`). Scene and note
+  reads/writes go
   through `read_scene_text` / `SceneWatch::write` so external-change
   detection knows what Talcum itself wrote.
 - **Filesystem access only in Rust.** The frontend never touches the fs plugin;

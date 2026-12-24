@@ -24,6 +24,7 @@
     onSearch,
     onShowCorkboard,
     onShowOutline,
+    onShowNotes,
     onShowTrash,
     onShowBackups,
     onShowShortcuts,
@@ -51,6 +52,7 @@
     onSearch: () => void;
     onShowCorkboard: () => void;
     onShowOutline: () => void;
+    onShowNotes: () => void;
     onShowTrash: () => void;
     onShowBackups: () => void;
     onShowShortcuts: () => void;
@@ -216,6 +218,7 @@
           <button role="menuitem" onclick={() => choose(onSearch)}>Search project… <kbd>Ctrl+Alt+F</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowCorkboard)}>Corkboard <kbd>Ctrl+Alt+B</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowOutline)}>Outline <kbd>Ctrl+Alt+O</kbd></button>
+          <button role="menuitem" onclick={() => choose(onShowNotes)}>Notes <kbd>Ctrl+Alt+N</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowTrash)}>Trash…</button>
           <button role="menuitem" onclick={() => choose(onShowBackups)}>Backups…</button>
           <button role="menuitem" onclick={() => choose(onCloseProject)}>

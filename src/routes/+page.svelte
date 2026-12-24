@@ -5,6 +5,7 @@
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
+  import Notes, { type SaveState } from "#lib/Notes.svelte";
   import Planner, { type PlanView } from "#lib/Planner.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
@@ -51,8 +52,12 @@
   let showTrash = $state(false);
   let showBackups = $state(false);
   let showSearch = $state(false);
-  /** The corkboard or outline shown over the editor, or null while writing. */
-  let plan = $state<PlanView | null>(null);
+  /** What is shown over the scene editor, or null while writing. */
+  let plan = $state<PlanView | "notes" | null>(null);
+  /** Set once notes are opened: they stay mounted, keeping the open note and its undo history. */
+  let notesMounted = $state(false);
+  let notes = $state<ReturnType<typeof Notes>>();
+  let noteSave = $state<SaveState>({ status: "saved", error: "" });
   let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
   let searchPanel = $state<ReturnType<typeof SearchPanel>>();
   /** Bumped when scenes or the manifest change on disk, so an open search runs again. */
@@ -88,6 +93,12 @@
   /** Fraction of `goal` reached, clamped to 0..1. */
   const progress = (value: number, goal: number) => Math.min(Math.max(value, 0) / goal, 1);
   const active = $derived(findScene(activeId));
+  /** The save indicator: the notes' state while they are shown, but an error anywhere always shows. */
+  const shownSave = $derived.by((): SaveState => {
+    const scene = { status: saveStatus, error: saveError };
+    const [first, second] = plan === "notes" ? [noteSave, scene] : [scene, noteSave];
+    return second.status === "error" ? second : first;
+  });
   const allScenes = $derived(manifest?.chapters.flatMap((c) => c.scenes) ?? []);
   const povs = $derived(uniqueSorted(allScenes.map((s) => s.pov)));
   const tags = $derived(uniqueSorted(allScenes.flatMap((s) => s.tags)));
@@ -139,6 +150,7 @@
   async function flush() {
     clearTimeout(saveTimer);
     await flushScene();
+    await notes?.flush();
     await flushManifest();
     await flushHistory();
     await syncLearnedWords();
@@ -177,6 +189,7 @@
   }
 
   async function takeSnapshot() {
+    if (plan === "notes") return; // the scene isn't on screen; notes have no snapshots
     if (!root || !active || !editor) return;
     try {
       await api.takeSnapshot(root, active.scene.file, editor.text(), "manual");
@@ -188,6 +201,7 @@
   }
 
   function toggleSnapshots() {
+    if (plan === "notes") return;
     snapshotText = snapshotText === null && active && editor ? editor.text() : null;
   }
 
@@ -365,7 +379,7 @@
     const confirmed = await ask(
       `Put “${manifest.title}” back as it was in the backup from ${when} (${backup.words.toLocaleString()} words)?\n\n` +
         "The project is backed up as it is now first. Scenes added since then move to the trash; " +
-        "settings, goals and writing history stay as they are.",
+        "notes, settings, goals and writing history stay as they are.",
       { title: "Restore backup", kind: "warning", okLabel: "Restore", cancelLabel: "Cancel" },
     );
     if (!confirmed) return;
@@ -623,6 +637,7 @@
     snapshotText = null;
     showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = false;
     plan = null;
+    notesMounted = false;
     lastReplace = null;
     backupError = backupStatus = "";
     await getCurrentWindow().setTitle("Talcum");
@@ -679,6 +694,8 @@
     showTrash = false;
     showBackups = false;
     plan = null;
+    notesMounted = false;
+    noteSave = { status: "saved", error: "" };
     backupError = backupStatus = "";
     lastReplace = null;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
@@ -739,7 +756,13 @@
     editor?.load(id, text, plan === null);
   }
 
-  /** Selects a scene and shows it in the editor, leaving the corkboard or outline. */
+  /** Focuses the scene or note being written, e.g. after closing a dialog. */
+  function focusEditor() {
+    if (plan === "notes") notes?.focus();
+    else editor?.focus();
+  }
+
+  /** Selects a scene and shows it in the editor, leaving the corkboard, outline or notes. */
   async function openScene(id: string) {
     await selectScene(id);
     if (plan) await closePlan();
@@ -748,13 +771,18 @@
   async function closePlan() {
     plan = null;
     await tick(); // the editor can't take focus while hidden
-    editor?.focus();
+    focusEditor();
   }
 
-  function togglePlan(view: PlanView) {
+  function showPlan(view: PlanView | "notes") {
     if (!manifest) return;
+    if (view === "notes") notesMounted = true;
+    plan = view;
+  }
+
+  function togglePlan(view: PlanView | "notes") {
     if (plan === view) closePlan();
-    else plan = view;
+    else showPlan(view);
   }
 
   // ---- Binder operations ----------------------------------------------------
@@ -891,10 +919,18 @@
     }
   }
 
-  /** Moves a trash item back into the manuscript: a scene where it was, anything else as a new scene. */
+  /** Moves a trash item back: a note to its folder, a scene where it was, anything else as a new scene. */
   async function restoreFromTrash(item: api.TrashItem) {
     if (!root || !manifest) return;
     await flush();
+    if (item.kind === "note") {
+      const file = await api.restoreNote(root, item.name);
+      showPlan("notes");
+      await tick();
+      await notes?.show(file);
+      notify(`Restored the note “${item.label}” from the trash.`);
+      return;
+    }
     const restored = await api.restoreTrash(root, item.name);
     const scene = restored.scene;
     if (allScenes.some((s) => s.id === scene.id)) scene.id = await api.generateId();
@@ -964,7 +1000,8 @@
     outline: () => togglePlan("outline"),
     settings: () => manifest && (showSettings = !showSettings),
     binder: () => (showBinder = !showBinder),
-    inspector: () => (showInspector = !showInspector),
+    notes: () => togglePlan("notes"),
+    inspector: () => plan !== "notes" && (showInspector = !showInspector),
     typewriter: () => (typewriter = !typewriter),
     focus: () => (focusMode = !focusMode),
   };
@@ -979,7 +1016,10 @@
   // Apply appearance settings whenever they change (defaults on the welcome screen).
   $effect(() => {
     applySettings(manifest ? $state.snapshot(manifest.settings) : null);
-    tick().then(() => editor?.refresh());
+    tick().then(() => {
+      editor?.refresh();
+      notes?.refresh();
+    });
   });
 
   onMount(() => {
@@ -1030,7 +1070,11 @@
 {#if root && manifest}
   <div
     class="app"
-    style:grid-template-columns={[showSearch ? "320px" : showBinder && "260px", "1fr", showInspector && active && "300px"]
+    style:grid-template-columns={[
+      showSearch ? "320px" : showBinder && plan !== "notes" && "260px",
+      "1fr",
+      showInspector && active && plan !== "notes" && "300px",
+    ]
       .filter(Boolean)
       .join(" ")}
   >
@@ -1053,10 +1097,10 @@
         onUndo={undoReplace}
         onClose={() => {
           showSearch = false;
-          editor?.focus();
+          focusEditor();
         }}
       />
-    {:else if showBinder}
+    {:else if showBinder && plan !== "notes"}
       <Binder
         {manifest}
         {activeId}
@@ -1077,8 +1121,9 @@
         onImport={chooseImport}
         onCloseProject={closeProject}
         onSearch={openSearch}
-        onShowCorkboard={() => (plan = "corkboard")}
-        onShowOutline={() => (plan = "outline")}
+        onShowCorkboard={() => showPlan("corkboard")}
+        onShowOutline={() => showPlan("outline")}
+        onShowNotes={() => showPlan("notes")}
         onShowTrash={() => (showTrash = true)}
         onShowBackups={() => (showBackups = true)}
         onShowShortcuts={() => (showShortcuts = true)}
@@ -1095,7 +1140,22 @@
           preview={manifest.settings.livePreview}
         />
       </div>
-      {#if plan}
+      {#if notesMounted}
+        {#key root}
+          <Notes
+            bind:this={notes}
+            {root}
+            visible={plan === "notes"}
+            {typewriter}
+            focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
+            preview={manifest.settings.livePreview}
+            onSaveState={(state) => (noteSave = state)}
+            onNotify={notify}
+            onClose={closePlan}
+          />
+        {/key}
+      {/if}
+      {#if plan === "corkboard" || plan === "outline"}
         <Planner
           view={plan}
           {manifest}
@@ -1112,12 +1172,12 @@
           onAddChapter={addChapter}
           onClose={closePlan}
         />
-      {:else if !active}
+      {:else if !active && plan === null}
         <div class="empty-msg">Add a chapter to start writing.</div>
       {/if}
     </main>
 
-    {#if showInspector && active}
+    {#if showInspector && active && plan !== "notes"}
       {#key active.scene.id}
         <SceneInspector
           scene={active.scene}
@@ -1135,11 +1195,13 @@
       <span class="scene-name">
         {#if notice}
           <span class="notice">{notice}</span>
+        {:else if plan === "notes"}
+          Notes
         {:else if active}
           {active.chapter.title} › {active.scene.title}
         {/if}
       </span>
-      {#if active}
+      {#if active && plan !== "notes"}
         <span>{(counts[active.scene.file] ?? 0).toLocaleString()} words</span>
       {/if}
       {#if historyError}
@@ -1168,14 +1230,19 @@
       </span>
       {#if typewriter}<span>typewriter</span>{/if}
       {#if focusMode}<span title="Focus mode (Ctrl+Shift+F)">focus</span>{/if}
-      <button
-        class={["toggle", { on: showInspector }]}
-        title="Scene details (Ctrl+Alt+I)"
-        onclick={() => (showInspector = !showInspector)}
-      >
-        details
+      <button class={["toggle", { on: plan === "notes" }]} title="Notes (Ctrl+Alt+N)" onclick={() => togglePlan("notes")}>
+        notes
       </button>
-      {#if active}
+      {#if plan !== "notes"}
+        <button
+          class={["toggle", { on: showInspector }]}
+          title="Scene details (Ctrl+Alt+I)"
+          onclick={() => (showInspector = !showInspector)}
+        >
+          details
+        </button>
+      {/if}
+      {#if active && plan !== "notes"}
         <button
           class={["toggle", { on: snapshotText !== null }]}
           title="Scene snapshots (Ctrl+Alt+H)"
@@ -1187,7 +1254,7 @@
       <button class={["toggle", { on: showSettings }]} title="Project settings (Ctrl+,)" onclick={() => (showSettings = true)}>
         settings
       </button>
-      <span class="save {saveStatus}" title={saveStatus === "error" ? saveError : saveStatus}>●</span>
+      <span class="save {shownSave.status}" title={shownSave.status === "error" ? shownSave.error : shownSave.status}>●</span>
     </footer>
   </div>
   {#if snapshotText !== null && active}
@@ -1200,7 +1267,7 @@
       onRestore={restoreText}
       onClose={() => {
         snapshotText = null;
-        editor?.focus();
+        focusEditor();
       }}
     />
   {/if}
@@ -1211,7 +1278,7 @@
       onRestore={restoreFromTrash}
       onClose={() => {
         showTrash = false;
-        editor?.focus();
+        focusEditor();
       }}
     />
   {/if}
@@ -1231,7 +1298,7 @@
       onRestoreCopy={(backup) => restoreCopy(backup.path)}
       onClose={() => {
         showBackups = false;
-        editor?.focus();
+        focusEditor();
       }}
     />
   {/if}

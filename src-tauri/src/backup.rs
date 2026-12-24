@@ -4,7 +4,7 @@
 //! <backup folder>/
 //!   my-novel backups/
 //!     talcum-backups.json    { version, source }: which project these belong to
-//!     2026-12-21_143005/     a complete project (manifest, scenes, .talcum, .trash)
+//!     2026-12-21_143005/     a complete project (manifest, scenes, notes, .talcum, .trash)
 //! ```
 //!
 //! A backup is copied under a temporary name and renamed when complete, so a
@@ -12,6 +12,7 @@
 //! `expired`). This is the only place Talcum deletes anything, and it only
 //! deletes dated folders inside a folder carrying the marker file.
 
+use crate::notes::NOTES_DIR;
 use crate::snapshot::{self, SnapshotKind};
 use crate::trash::{SceneOrigin, trash_scene_file};
 use crate::watch::SceneWatch;
@@ -138,7 +139,7 @@ fn project_files(root: &Path) -> CmdResult<Vec<PathBuf>> {
         return Err(format!("{} has no {MANIFEST_FILE}", root.display()));
     }
     let mut files = Vec::new();
-    for dir in [SCENES_DIR, META_DIR, TRASH_DIR] {
+    for dir in [SCENES_DIR, NOTES_DIR, META_DIR, TRASH_DIR] {
         collect(root, &root.join(dir), &mut files)?;
     }
     files.sort();
@@ -412,7 +413,7 @@ pub fn restore_backup(source: String, target: String) -> CmdResult<String> {
 /// Puts the manuscript (title, chapters and scenes) back as it was in the
 /// backup `backup`, first backing up the current state as `name`. Scenes that
 /// change get a `restore` snapshot and scenes missing from the backup move to
-/// `.trash/`. Settings, goals, writing history, dictionary, snapshots and
+/// `.trash/`. Notes, settings, goals, writing history, dictionary, snapshots and
 /// trash are left as they are now.
 #[tauri::command(async)]
 pub fn restore_in_place(
@@ -517,6 +518,28 @@ mod tests {
 
     fn back_up(root: &str, folder: &str, name: &str) -> CmdResult<bool> {
         back_up_project(root.into(), folder.into(), name.into())
+    }
+
+    #[test]
+    fn backs_up_notes_but_restoring_in_place_leaves_them() {
+        let (base, root, folder) = setup();
+        let note = Path::new(&root).join(NOTES_DIR).join("Places/Quay.md");
+        fs::create_dir_all(note.parent().unwrap()).unwrap();
+        fs::write(&note, "old").unwrap();
+        assert!(back_up(&root, &folder, "2026-12-21_100000").unwrap());
+        fs::write(&note, "new").unwrap();
+        assert!(back_up(&root, &folder, "2026-12-21_110000").unwrap());
+        let watch = SceneWatch::default();
+        let (from, now) = ("2026-12-21_100000", "2026-12-21_120000");
+        restore_manuscript(&watch, &root, &folder, from, now).unwrap();
+        assert_eq!(fs::read_to_string(&note).unwrap(), "new");
+        let copy = base.join("copy").to_string_lossy().into_owned();
+        let backups = list_backups(root, folder).unwrap();
+        let oldest = backups.last().unwrap().path.clone();
+        restore_backup(oldest, copy.clone()).unwrap();
+        let copied = Path::new(&copy).join(NOTES_DIR).join("Places/Quay.md");
+        assert_eq!(fs::read_to_string(copied).unwrap(), "old");
+        fs::remove_dir_all(base).unwrap();
     }
 
     fn write_first_scene(root: &str, text: &str) {

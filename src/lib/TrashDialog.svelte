@@ -12,7 +12,7 @@
     root: string;
     /** Titles of the manifest's scenes by file, to name versions and snapshots. */
     sceneTitles: Record<string, string>;
-    /** Moves the item back into the manuscript. */
+    /** Moves the item back into the manuscript or the notes. */
     onRestore: (item: api.TrashItem) => Promise<void>;
     onClose: () => void;
   } = $props();
@@ -39,6 +39,8 @@
         return `${source ?? "Deleted scene"} · ${item.label === "disk" ? "disk version" : item.label === "mine" ? "your version" : item.label}`;
       case "snapshot":
         return `${source ?? "Deleted scene"} · snapshot`;
+      case "note":
+        return item.label;
       default:
         return item.name;
     }
@@ -48,11 +50,16 @@
     const parts = [];
     if (item.kind === "scene") parts.push(item.origin ? `from ${item.origin.chapterTitle}` : "scene");
     if (item.kind === "version") parts.push("set aside resolving a conflict");
+    if (item.kind === "note") parts.push(`note from ${noteFolder(item)}`);
     parts.push(`${item.words.toLocaleString()} words`);
     return parts.join(" · ");
   }
 
+  /** `notes/Characters/Mara.md` → `Characters`; notes outside any folder come from "Notes". */
+  const noteFolder = (item: api.TrashItem) => item.note?.split("/").slice(1, -1).join("/") || "Notes";
+
   function restoreLabel(item: api.TrashItem) {
+    if (item.kind === "note") return `Restore to “${noteFolder(item)}”`;
     return item.kind === "scene" && item.origin ? `Restore to “${item.origin.chapterTitle}”` : "Restore as new scene";
   }
 

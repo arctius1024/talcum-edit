@@ -6,12 +6,14 @@
 //! my-novel/
 //!   talcum.json      manifest: title, chapter/scene order, metadata
 //!   scenes/*.md      one markdown file per scene
+//!   notes/**/*.md    notes, named by title; listed from disk, not in the manifest
 //!   .trash/          deleted scenes are moved here, never removed
 //!   .talcum/         growing per-project data (writing history, dictionary, snapshots)
 //! ```
 
 mod backup;
 mod import;
+mod notes;
 mod search;
 mod snapshot;
 mod spell;
@@ -190,6 +192,15 @@ fn scene_path(root: &Path, file: &str) -> CmdResult<PathBuf> {
     Ok(root.join(SCENES_DIR).join(file))
 }
 
+/// Resolves the file name of a scene, or the project path of a note (`notes/…`).
+fn content_path(root: &Path, file: &str) -> CmdResult<PathBuf> {
+    if notes::is_note(file) {
+        notes::note_path(root, file)
+    } else {
+        scene_path(root, file)
+    }
+}
+
 /// Writes via a temp file + rename so a crash mid-write never truncates a scene.
 fn write_atomic(path: &Path, contents: &[u8]) -> CmdResult<()> {
     let mut tmp_name = path.file_name().ok_or("bad path")?.to_os_string();
@@ -278,9 +289,9 @@ fn save_manifest(root: String, manifest: Manifest) -> CmdResult<()> {
     write_manifest(Path::new(&root), &manifest)
 }
 
-/// Reads a scene (empty if missing), recording what was read for change detection.
+/// Reads a scene or note (empty if missing), recording what was read for change detection.
 fn read_scene_text(watch: &SceneWatch, root: &Path, file: &str) -> CmdResult<String> {
-    match fs::read_to_string(scene_path(root, file)?) {
+    match fs::read_to_string(content_path(root, file)?) {
         Ok(text) => {
             watch.note_read(root, file, Some(text.as_bytes()));
             Ok(text)
@@ -298,7 +309,7 @@ fn read_scene(watch: tauri::State<SceneWatch>, root: String, file: String) -> Cm
     read_scene_text(&watch, Path::new(&root), &file)
 }
 
-/// Saves a scene. Fails with a `conflict:` error if the file changed on disk
+/// Saves a scene or note. Fails with a `conflict:` error if the file changed on disk
 /// since Talcum last read or wrote it, unless `force` is set.
 #[tauri::command]
 fn write_scene(
@@ -438,7 +449,13 @@ pub fn run() {
             write_scene,
             new_scene,
             generate_id,
+            notes::list_notes,
+            notes::new_note,
+            notes::rename_note,
             trash::trash_scene,
+            trash::trash_note,
+            trash::stash_note,
+            trash::restore_note,
             trash::list_trash,
             trash::read_trash,
             trash::restore_trash,

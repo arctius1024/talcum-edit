@@ -2,7 +2,7 @@
 
 A local-first markdown editor for long-form writing.
 
-Projects are plain folders — one markdown file per scene plus a `talcum.json`
+Projects are plain folders — one markdown file per scene and note, plus a `talcum.json`
 manifest for chapter/scene order — so your manuscript stays readable, diffable,
 and yours. Built with Tauri 2, Svelte 5, and CodeMirror 6.
 
@@ -21,6 +21,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   you open and close the project and while you write; restore one in place or open it as a separate copy
 - Project-wide search and replace, with a snapshot of every changed scene and one-click undo
 - Corkboard and outline: every scene's synopsis as cards or rows, to edit, drag into order and add to
+- Notes for characters, places and research, kept apart from the manuscript as plain files named by title
+  (`notes/Characters/Mara.md`)
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
@@ -35,6 +37,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Alt+H` | Scene snapshots: compare and restore |
 | `Ctrl+Alt+B` | Corkboard: scenes as cards with their synopses |
 | `Ctrl+Alt+O` | Outline: scenes as rows with their synopses |
+| `Ctrl+Alt+N` | Notes: characters, places and research |
 | `Ctrl+\` | Toggle binder |
 | `Ctrl+Shift+T` | Toggle typewriter mode |
 | `Ctrl+Shift+F` | Toggle focus mode (dim all but the current paragraph/sentence) |

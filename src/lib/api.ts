@@ -83,11 +83,12 @@ export const openProject = (root: string) => invoke<Project>("open_project", { r
 export const saveManifest = (root: string, manifest: Manifest) =>
   invoke<void>("save_manifest", { root, manifest });
 
+/** Reads a scene, or a note by its project path (`notes/…`). */
 export const readScene = (root: string, file: string) =>
   invoke<string>("read_scene", { root, file });
 
 /**
- * Saves a scene. Rejects with a conflict error (see `isConflict`) if the file
+ * Saves a scene or note. Rejects with a conflict error (see `isConflict`) if the file
  * changed on disk since Talcum last read or wrote it, unless `force` is set.
  */
 export const writeScene = (root: string, file: string, content: string, force = false) =>
@@ -102,16 +103,17 @@ export const stashVersion = (root: string, file: string, content: string, label:
 
 export interface SceneChanged {
   root: string;
+  /** A scene file name, or a note's project path (`notes/…`). */
   file: string;
   /** Word count of the new contents, or null if the file was deleted. */
   words: number | null;
 }
 
-/** Starts watching the project's scene files, replacing any previous watch. */
+/** Starts watching the project's scene and note files, replacing any previous watch. */
 export const watchProject = (root: string) => invoke<void>("watch_project", { root });
 
 /**
- * Calls `handler` when a scene file changes outside Talcum. One save can
+ * Calls `handler` when a scene or note file changes outside Talcum. One save can
  * produce several events; the last reflects the final contents.
  */
 export const onSceneChanged = (handler: (change: SceneChanged) => void) =>
@@ -119,6 +121,40 @@ export const onSceneChanged = (handler: (change: SceneChanged) => void) =>
 
 export const newScene = (root: string, title: string) =>
   invoke<Scene>("new_scene", { root, title });
+
+export interface Note {
+  /** Path in the project, e.g. `notes/Characters/Mara.md`. */
+  file: string;
+  /** Folder inside `notes/`; empty for notes directly in it. */
+  folder: string;
+  title: string;
+}
+
+export interface Notes {
+  /** The default folders, then any others found. */
+  folders: string[];
+  /** Sorted by title. */
+  notes: Note[];
+}
+
+export const listNotes = (root: string) => invoke<Notes>("list_notes", { root });
+
+/** Creates an empty note called "Untitled" (numbered if need be) in `folder`. */
+export const newNote = (root: string, folder: string) => invoke<Note>("new_note", { root, folder });
+
+/** Renames a note and/or moves it to another folder; rejects if the title is taken or can't be a file name. */
+export const renameNote = (root: string, file: string, folder: string, title: string) =>
+  invoke<Note>("rename_note", { root, file, folder, title });
+
+/** Moves a note to `.trash/`. */
+export const trashNote = (root: string, file: string) => invoke<void>("trash_note", { root, file });
+
+/** Keeps `content` in `.trash/` as if it were a deleted note `file`. */
+export const stashNote = (root: string, file: string, content: string) =>
+  invoke<void>("stash_note", { root, file, content });
+
+/** Moves a note from the trash back to its folder; returns its project path. */
+export const restoreNote = (root: string, name: string) => invoke<string>("restore_note", { root, name });
 
 export const generateId = () => invoke<string>("generate_id");
 
@@ -135,8 +171,8 @@ export interface SceneOrigin {
 export const trashScene = (root: string, file: string, origin: SceneOrigin | null = null) =>
   invoke<void>("trash_scene", { root, file, origin });
 
-/** `scene`: a deleted scene; `version`: set aside resolving a conflict (label `disk`/`mine`); `snapshot`: label is its id. */
-export type TrashKind = "scene" | "version" | "snapshot" | "other";
+/** `scene`: a deleted scene; `version`: set aside resolving a conflict (label `disk`/`mine`); `snapshot`: label is its id; `note`: label is its title. */
+export type TrashKind = "scene" | "version" | "snapshot" | "note" | "other";
 
 export interface TrashItem {
   /** File name inside `.trash/`. */
@@ -151,6 +187,8 @@ export interface TrashItem {
   /** Start of the first non-blank line. */
   excerpt: string;
   origin: SceneOrigin | null;
+  /** For notes: the project path to restore to. */
+  note: string | null;
 }
 
 export interface Trash {

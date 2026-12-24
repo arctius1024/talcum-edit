@@ -21,6 +21,7 @@
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
+  import { backlinksTo, relink, resolveLink, type LinkTarget } from "#lib/links.ts";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
@@ -57,6 +58,9 @@
   /** Set once notes are opened: they stay mounted, keeping the open note and its undo history. */
   let notesMounted = $state(false);
   let notes = $state<ReturnType<typeof Notes>>();
+  let noteList = $state<api.Notes>({ folders: [], notes: [] });
+  /** Every `[[link]]` in the project; only kept up to date while backlinks are on screen. */
+  let links = $state.raw<api.SceneMatches[]>([]);
   let noteSave = $state<SaveState>({ status: "saved", error: "" });
   let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
   let searchPanel = $state<ReturnType<typeof SearchPanel>>();
@@ -100,6 +104,13 @@
     return second.status === "error" ? second : first;
   });
   const allScenes = $derived(manifest?.chapters.flatMap((c) => c.scenes) ?? []);
+  /** What links can point to: notes first, then scenes in manuscript order. */
+  const linkTargets = $derived<LinkTarget[]>([
+    ...noteList.notes.map(({ file, folder, title }) => ({ kind: "note" as const, file, group: folder, title })),
+    ...(manifest?.chapters ?? []).flatMap((c) =>
+      c.scenes.map(({ file, title }) => ({ kind: "scene" as const, file, group: c.title, title })),
+    ),
+  ]);
   const povs = $derived(uniqueSorted(allScenes.map((s) => s.pov)));
   const tags = $derived(uniqueSorted(allScenes.flatMap((s) => s.tags)));
 
@@ -235,7 +246,9 @@
     searchPanel?.focus();
   }
 
+  /** Opens a scene or note with a match selected. */
   async function openMatch(file: string, match: api.SearchMatch) {
+    if (isNote(file)) return showNote(file, match);
     const scene = sceneByFile(file);
     if (!scene) return;
     await openScene(scene.id);
@@ -243,20 +256,27 @@
   }
 
   /**
-   * Runs a replace (or its undo) on the saved scenes and shows the result.
+   * Runs a change to many files, e.g. a replace, on the saved scenes and notes and shows the result.
    * Like restoring, it doesn't count towards writing history.
    */
-  async function changeScenes(run: (root: string) => Promise<api.ReplaceResult>): Promise<api.ReplaceResult | null> {
+  async function changeScenes(
+    run: (root: string) => Promise<api.ReplaceResult>,
+    failure = "Could not replace",
+  ): Promise<api.ReplaceResult | null> {
     if (!root || replacing) return null;
     const projectRoot = root;
     replacing = true; // no typing until the new text is shown, or it would be lost
     try {
       await tick();
       await flush();
-      if (pending) throw new Error("Your latest changes could not be saved, so nothing was replaced.");
+      if (pending) throw new Error("Your latest changes could not be saved, so nothing was changed.");
       const result = await run(projectRoot);
       if (root !== projectRoot) return null;
       for (const { file, words } of result.replaced) {
+        if (isNote(file)) {
+          await notes?.reload(file);
+          continue;
+        }
         counts[file] = words;
         const scene = sceneByFile(file);
         if (!scene) continue;
@@ -267,7 +287,7 @@
       contentRevision++;
       return result;
     } catch (e) {
-      await message(e instanceof Error ? e.message : String(e), { title: "Could not replace", kind: "error" });
+      await message(e instanceof Error ? e.message : String(e), { title: failure, kind: "error" });
       return null;
     } finally {
       replacing = false;
@@ -282,7 +302,7 @@
   async function reportFailures({ failed }: api.ReplaceResult) {
     if (!failed.length) return;
     const lines = failed.map(([file, error]) => `${sceneByFile(file)?.title ?? file}: ${error}`);
-    await message(lines.join("\n"), { title: "Some scenes were left as they were", kind: "warning" });
+    await message(lines.join("\n"), { title: "Some files were left as they were", kind: "warning" });
   }
 
   async function replaceMatches(scenes: api.SceneMatches[]) {
@@ -320,6 +340,88 @@
     if (result.replaced.length) notify(`Put back ${describeReplaced(result)}.`);
     await reportFailures(result);
   }
+
+  // ---- Links ---------------------------------------------------------------------
+
+  const isNote = (file: string) => file.startsWith("notes/");
+
+  async function refreshNotes() {
+    if (!root) return;
+    const projectRoot = root;
+    const list = await api.listNotes(projectRoot);
+    if (root === projectRoot) noteList = list;
+  }
+
+  /** Shows a note, with `match` selected if given. */
+  async function showNote(file: string, match?: api.SearchMatch) {
+    showPlan("notes");
+    await tick();
+    await notes?.show(file, match);
+  }
+
+  /** Opens what a `[[link]]` refers to, offering to create a note if nothing does. */
+  async function openLink(target: string) {
+    if (!root) return;
+    const found = resolveLink(linkTargets, target);
+    if (found?.kind === "note") return showNote(found.file);
+    if (found) return openScene(sceneByFile(found.file)!.id);
+    const create = await ask(`There is no note or scene called “${target}”. Create a note?`, {
+      title: "Open link",
+      okLabel: "Create note",
+      cancelLabel: "Cancel",
+    });
+    if (!create || !root) return;
+    const slash = target.lastIndexOf("/");
+    const folder = target.slice(0, Math.max(slash, 0)).replace(/^notes(\/|$)/, "");
+    try {
+      const note = await api.newNote(root, folder, target.slice(slash + 1));
+      await showNote(note.file);
+    } catch (e) {
+      await message(String(e), { title: "Could not create the note", kind: "error" });
+    }
+  }
+
+  let relinking: Promise<void> = Promise.resolve();
+
+  /**
+   * Runs a change to titles or their grouping, then rewrites the links it
+   * would have broken or redirected. `change` may return the files it renamed.
+   */
+  async function keepLinks(change: () => Promise<Record<string, string> | void>) {
+    const before = $state.snapshot(linkTargets);
+    const renamed = (await change()) ?? {};
+    const after = $state.snapshot(linkTargets);
+    const projectRoot = root;
+    relinking = relinking.then(async () => {
+      if (!projectRoot || root !== projectRoot) return;
+      try {
+        await flush();
+        const { changes, files } = relink(await api.listLinks(projectRoot), before, after, renamed);
+        if (!changes.length) return;
+        const result = await changeScenes((r) => api.rewriteLinks(r, changes, files), "Could not update links");
+        if (!result) return;
+        const n = result.replaced.reduce((sum, r) => sum + r.count, 0);
+        if (n) notify(`Updated ${n.toLocaleString()} link${n === 1 ? "" : "s"} to match.`);
+        await reportFailures(result);
+      } catch (e) {
+        await message(String(e), { title: "Could not update links", kind: "error" });
+      }
+    });
+    await relinking;
+  }
+
+  // Backlinks are on screen with the notes and the scene details.
+  $effect(() => {
+    const projectRoot = root;
+    void contentRevision;
+    if (!projectRoot || !(plan === "notes" || showInspector)) return;
+    let current = true;
+    api.listLinks(projectRoot).then(
+      (l) => current && (links = l),
+      (e) => console.warn("links:", e),
+    );
+    return () => (current = false);
+  });
 
   // ---- Backups ----------------------------------------------------------------
 
@@ -502,6 +604,11 @@
 
   async function handleExternalChange({ root: changedRoot, file, words }: api.SceneChanged) {
     await resolving;
+    if (changedRoot === root && isNote(file)) {
+      await refreshNotes().catch((e) => console.warn("notes:", e));
+      contentRevision++;
+      return;
+    }
     const scene = sceneByFile(file);
     if (changedRoot !== root || !scene) return; // project switched, or not one of our scenes
     contentRevision++;
@@ -686,6 +793,9 @@
       console.warn("spellcheck:", e);
       return [];
     });
+    noteList = { folders: [], notes: [] };
+    links = [];
+    await refreshNotes().catch((e) => console.warn("notes:", e));
     await activateSpellcheck();
     await api.watchProject(project.root).catch((e) => console.warn("watch:", e));
     activeId = null;
@@ -703,7 +813,11 @@
     await tick(); // let the editor mount
     editor?.reset();
     const first = project.manifest.chapters.flatMap((c) => c.scenes)[0];
-    if (first) await selectScene(first.id);
+    if (first) {
+      await selectScene(first.id);
+      await tick(); // the editor was hidden until now, so it couldn't take focus
+      focusEditor();
+    }
     backUp(); // not awaited: may be slow
   }
 
@@ -839,58 +953,67 @@
   }
 
   async function renameChapter(ci: number, title: string) {
-    manifest!.chapters[ci].title = title;
-    await persistManifest();
+    await keepLinks(async () => {
+      manifest!.chapters[ci].title = title;
+      await persistManifest();
+    });
   }
 
   async function renameScene(ci: number, si: number, title: string) {
-    manifest!.chapters[ci].scenes[si].title = title;
-    await persistManifest();
+    await keepLinks(async () => {
+      manifest!.chapters[ci].scenes[si].title = title;
+      await persistManifest();
+    });
   }
 
   async function moveChapter(ci: number, delta: number) {
     const chapters = manifest!.chapters;
     const target = ci + delta;
     if (target < 0 || target >= chapters.length) return;
-    [chapters[ci], chapters[target]] = [chapters[target], chapters[ci]];
-    await persistManifest();
+    await keepLinks(async () => {
+      [chapters[ci], chapters[target]] = [chapters[target], chapters[ci]];
+      await persistManifest();
+    });
   }
 
   /** Moves a scene within its chapter, spilling into the neighbouring chapter at the edges. */
   async function moveScene(ci: number, si: number, delta: number) {
     const chapters = manifest!.chapters;
-    const [scene] = chapters[ci].scenes.splice(si, 1);
     let tci = ci;
     let tsi = si + delta;
     if (tsi < 0) {
       tci = ci - 1;
       tsi = tci >= 0 ? chapters[tci].scenes.length : 0;
-    } else if (tsi > chapters[ci].scenes.length) {
+    } else if (tsi >= chapters[ci].scenes.length) {
       tci = ci + 1;
       tsi = 0;
     }
-    if (tci < 0 || tci >= chapters.length) {
-      chapters[ci].scenes.splice(si, 0, scene);
-      return;
-    }
-    chapters[tci].scenes.splice(tsi, 0, scene);
-    await persistManifest();
+    if (tci < 0 || tci >= chapters.length) return;
+    await keepLinks(async () => {
+      const [scene] = chapters[ci].scenes.splice(si, 1);
+      chapters[tci].scenes.splice(tsi, 0, scene);
+      await persistManifest();
+    });
   }
 
   async function dropChapter(from: number, to: number) {
     const chapters = manifest!.chapters;
     if (to === from || to === from + 1) return;
-    const [chapter] = chapters.splice(from, 1);
-    chapters.splice(to > from ? to - 1 : to, 0, chapter);
-    await persistManifest();
+    await keepLinks(async () => {
+      const [chapter] = chapters.splice(from, 1);
+      chapters.splice(to > from ? to - 1 : to, 0, chapter);
+      await persistManifest();
+    });
   }
 
   async function dropScene(fromCi: number, fromSi: number, toCi: number, toSi: number) {
     const chapters = manifest!.chapters;
     if (fromCi === toCi && (toSi === fromSi || toSi === fromSi + 1)) return;
-    const [scene] = chapters[fromCi].scenes.splice(fromSi, 1);
-    chapters[toCi].scenes.splice(fromCi === toCi && toSi > fromSi ? toSi - 1 : toSi, 0, scene);
-    await persistManifest();
+    await keepLinks(async () => {
+      const [scene] = chapters[fromCi].scenes.splice(fromSi, 1);
+      chapters[toCi].scenes.splice(fromCi === toCi && toSi > fromSi ? toSi - 1 : toSi, 0, scene);
+      await persistManifest();
+    });
   }
 
   async function trash(sceneIds: string[]) {
@@ -925,9 +1048,7 @@
     await flush();
     if (item.kind === "note") {
       const file = await api.restoreNote(root, item.name);
-      showPlan("notes");
-      await tick();
-      await notes?.show(file);
+      await showNote(file);
       notify(`Restored the note “${item.label}” from the trash.`);
       return;
     }
@@ -1138,6 +1259,8 @@
           {typewriter}
           focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
           preview={manifest.settings.livePreview}
+          links={linkTargets}
+          onOpenLink={openLink}
         />
       </div>
       {#if notesMounted}
@@ -1149,7 +1272,17 @@
             {typewriter}
             focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
             preview={manifest.settings.livePreview}
-            onSaveState={(state) => (noteSave = state)}
+            list={noteList}
+            targets={linkTargets}
+            {links}
+            onRefresh={refreshNotes}
+            onRename={keepLinks}
+            onOpenLink={openLink}
+            onOpenAt={openMatch}
+            onSaveState={(state) => {
+              noteSave = state;
+              if (state.status === "saved") contentRevision++;
+            }}
             onNotify={notify}
             onClose={closePlan}
           />
@@ -1185,6 +1318,8 @@
           words={counts[active.scene.file] ?? 0}
           {povs}
           {tags}
+          backlinks={backlinksTo(links, linkTargets, active.scene.file)}
+          onOpenLink={openMatch}
           onUpdate={(patch) => updateScene(active.scene.id, patch)}
           onClose={() => (showInspector = false)}
         />

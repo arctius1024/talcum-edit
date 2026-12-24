@@ -15,6 +15,7 @@ export const KIND_LABELS: Record<SnapshotKind, string> = {
   restore: "Before a restore",
   external: "Before an outside change",
   replace: "Before a project-wide replace",
+  links: "Before links were updated",
 };
 
 /** "14:05" today, "Mon 14:05" within a week, else "3 Dec 2026, 14:05". */

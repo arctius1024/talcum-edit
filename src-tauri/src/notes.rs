@@ -24,7 +24,7 @@ const MAX_TITLE: usize = 180;
 #[serde(rename_all = "camelCase")]
 pub struct Note {
     /// Path in the project, e.g. `notes/Characters/Mara.md`.
-    file: String,
+    pub file: String,
     /// Folder inside `notes/`; empty for notes directly in it.
     folder: String,
     title: String,
@@ -36,7 +36,7 @@ pub struct Notes {
     /// The default folders, then any others found, sorted.
     folders: Vec<String>,
     /// Sorted by title.
-    notes: Vec<Note>,
+    pub notes: Vec<Note>,
 }
 
 impl Note {
@@ -183,7 +183,7 @@ fn collect(
     Ok(())
 }
 
-fn list(root: &Path) -> CmdResult<Notes> {
+pub fn list(root: &Path) -> CmdResult<Notes> {
     let mut notes = Notes {
         folders: DEFAULT_FOLDERS.map(str::to_owned).to_vec(),
         notes: Vec::new(),
@@ -198,8 +198,21 @@ fn list(root: &Path) -> CmdResult<Notes> {
     Ok(notes)
 }
 
-fn create(watch: &SceneWatch, root: &Path, folder: &str) -> CmdResult<Note> {
-    let file = free_note(root, folder, "Untitled")?;
+/// Creates an empty note: `title`, or "Untitled" (numbered if need be) if there is none.
+fn create(watch: &SceneWatch, root: &Path, folder: &str, title: Option<&str>) -> CmdResult<Note> {
+    let file = match title {
+        Some(title) => {
+            let title = check_title(title)?;
+            let note = Note::new(folder, title);
+            if taken(root, &note, None)? {
+                return Err(format!(
+                    "There is already a note called “{title}” in this folder."
+                ));
+            }
+            note.file
+        }
+        None => free_note(root, folder, "Untitled")?,
+    };
     let path = note_path(root, &file)?;
     fs::create_dir_all(path.parent().ok_or("bad path")?).map_err(err)?;
     fs::File::create_new(&path).map_err(err)?;
@@ -250,10 +263,15 @@ pub fn list_notes(root: String) -> CmdResult<Notes> {
     list(Path::new(&root))
 }
 
-/// Creates an empty note called "Untitled" (numbered if need be) in `folder`.
+/// Creates an empty note in `folder`, called "Untitled" (numbered if need be) if no title is given.
 #[tauri::command]
-pub fn new_note(watch: tauri::State<SceneWatch>, root: String, folder: String) -> CmdResult<Note> {
-    create(&watch, Path::new(&root), &folder)
+pub fn new_note(
+    watch: tauri::State<SceneWatch>,
+    root: String,
+    folder: String,
+    title: Option<String>,
+) -> CmdResult<Note> {
+    create(&watch, Path::new(&root), &folder, title.as_deref())
 }
 
 /// Renames a note and/or moves it to another folder; never replaces a note.
@@ -340,8 +358,8 @@ mod tests {
     #[test]
     fn creates_renames_and_moves_without_replacing() {
         let (root, watch) = project();
-        let a = create(&watch, &root, "Characters").unwrap();
-        let b = create(&watch, &root, "Characters").unwrap();
+        let a = create(&watch, &root, "Characters", None).unwrap();
+        let b = create(&watch, &root, "Characters", None).unwrap();
         assert_eq!(
             (a.title.as_str(), b.title.as_str()),
             ("Untitled", "Untitled 2")
@@ -366,13 +384,16 @@ mod tests {
             "Tall."
         );
         assert_eq!(list(&root).unwrap().notes.len(), 2);
+        assert!(create(&watch, &root, "Places", Some("MARA")).is_err());
+        let quay = create(&watch, &root, "Places", Some("Quay")).unwrap();
+        assert_eq!(quay.file, "notes/Places/Quay.md");
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn renaming_keeps_track_of_outside_edits() {
         let (root, watch) = project();
-        let note = create(&watch, &root, "").unwrap();
+        let note = create(&watch, &root, "", None).unwrap();
         fs::write(note_path(&root, &note.file).unwrap(), "theirs").unwrap();
         let note = rename(&watch, &root, &note.file, "", "Ideas").unwrap();
         let e = watch.write(&root, &note.file, b"mine", false).unwrap_err();
@@ -383,7 +404,7 @@ mod tests {
     #[test]
     fn saving_recreates_a_deleted_folder() {
         let (root, watch) = project();
-        let note = create(&watch, &root, "Places").unwrap();
+        let note = create(&watch, &root, "Places", None).unwrap();
         fs::remove_dir_all(root.join(NOTES_DIR)).unwrap();
         watch.write(&root, &note.file, b"kept", false).unwrap();
         assert_eq!(read_scene_text(&watch, &root, &note.file).unwrap(), "kept");

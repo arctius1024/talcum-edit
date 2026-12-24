@@ -18,7 +18,9 @@
   import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
   import { tags as t } from "@lezer/highlight";
   import { focusMode, type FocusUnit } from "./focusMode.ts";
+  import type { LinkTarget } from "./links.ts";
   import { livePreview } from "./livePreview.ts";
+  import { wikiLinks } from "./wikiLinks.ts";
   import { countWords } from "./wordcount.ts";
 
   let {
@@ -26,6 +28,8 @@
     typewriter = false,
     focusUnit = null,
     preview = true,
+    links,
+    onOpenLink,
   }: {
     onChange: (text: string, info: EditInfo) => void;
     typewriter?: boolean;
@@ -33,6 +37,9 @@
     focusUnit?: FocusUnit | null;
     /** Live preview: hide markdown syntax away from the cursor line. */
     preview?: boolean;
+    /** What `[[links]]` can point to. */
+    links: LinkTarget[];
+    onOpenLink: (target: string) => void;
   } = $props();
 
   let host: HTMLDivElement;
@@ -45,6 +52,7 @@
   const typewriterMode = new Compartment();
   const focusCompartment = new Compartment();
   const previewCompartment = new Compartment();
+  const linkCompartment = new Compartment();
 
   const proseHighlight = HighlightStyle.define([
     { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
@@ -136,6 +144,7 @@
       typewriterMode.of(typewriter ? typewriterExt : []),
       focusCompartment.of(focusUnit ? focusMode(focusUnit) : []),
       previewCompartment.of(preview ? livePreview() : []),
+      linkCompartment.of(wikiLinks(links, preview, onOpenLink)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((tr) => tr.annotation(external))) {
           let removedWords = 0;
@@ -257,6 +266,7 @@
       typewriterMode.reconfigure(typewriter ? typewriterExt : []),
       focusCompartment.reconfigure(focusUnit ? focusMode(focusUnit) : []),
       previewCompartment.reconfigure(preview ? livePreview() : []),
+      linkCompartment.reconfigure(wikiLinks(links, preview, onOpenLink)),
     ];
   }
 

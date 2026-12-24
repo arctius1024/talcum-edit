@@ -137,6 +137,8 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Ctrl+G / F3", description: "Next match (add Shift for previous)", group: "Editor" },
   { keys: "Ctrl+D", description: "Select the next occurrence of the selection", group: "Editor" },
   { keys: "Ctrl+Alt+G", description: "Go to line", group: "Editor" },
+  { keys: "[[", description: "Link to a note or scene", group: "Editor" },
+  { keys: "Ctrl+Enter / Ctrl+click", description: "Open the [[link]]", group: "Editor" },
   { keys: "Ctrl+Z", description: "Undo", group: "Editor" },
   { keys: "Ctrl+Y / Ctrl+Shift+Z", description: "Redo", group: "Editor" },
 ];

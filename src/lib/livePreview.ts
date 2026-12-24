@@ -2,11 +2,11 @@ import { syntaxTree } from "@codemirror/language";
 import type { Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
-const hidden = Decoration.replace({});
+export const hidden = Decoration.replace({});
 const quoteLine = Decoration.line({ class: "cm-quote-line" });
 
 /** Line numbers touched by the selection, or none when the editor is unfocused. */
-function activeLines(view: EditorView): Set<number> {
+export function activeLines(view: EditorView): Set<number> {
   const lines = new Set<number>();
   if (!view.hasFocus) return lines;
   const { doc } = view.state;

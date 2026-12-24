@@ -13,6 +13,7 @@
 
 mod backup;
 mod import;
+mod links;
 mod notes;
 mod search;
 mod snapshot;
@@ -449,6 +450,8 @@ pub fn run() {
             write_scene,
             new_scene,
             generate_id,
+            links::list_links,
+            links::rewrite_links,
             notes::list_notes,
             notes::new_note,
             notes::rename_note,

@@ -65,7 +65,8 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-21 | Backups are dated full copies in a user-chosen folder, not git commits | Doesn't assume git is installed or understood, works with any drive or synced folder, and each backup is a complete project readable without Talcum. Git could be added later as a separate option. |
 | 2026-12-21 | Old backups are thinned out by real deletion | The one exception to "never delete": they are Talcum's own redundant copies and would otherwise grow without limit. Only dated folders beside a `talcum-backups.json` marker are ever removed. |
 | 2026-12-22 | Project search is a plain scan with the `regex` crate, not an index (`tantivy`) | A novel is a few MB, so a scan is fast enough, always current, and leaves nothing to keep in sync. |
-| 2026-12-24 | Notes are `notes/<folder>/<Title>.md`, listed from disk rather than in the manifest | Readable without Talcum, and `[[Title]]` links will also work in Obsidian. Files added or renamed elsewhere simply show up. The cost: renaming a note will have to update links to it. |
+| 2026-12-24 | Notes are `notes/<folder>/<Title>.md`, listed from disk rather than in the manifest | Readable without Talcum, and `[[Title]]` links will also work in Obsidian. Files added or renamed elsewhere simply show up. The cost: renaming a note has to update links to it. |
+| 2026-12-24 | Renames rewrite links; in scenes the shown text is kept (`[[Mara]]` → `[[Mara Berg\|Mara]]`) | Renaming a note must not change the prose. To change the name in the text as well, use project-wide replace. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -247,12 +248,12 @@ Backups (done):
   same-named projects; missing/nested folder; thinning policy; pruning
   touches only backups; crash leftovers.
 
-### Phase 3 — Navigation & research
+### Phase 3 — Navigation & research ✅
 
 - [x] Project-wide search & replace
 - [x] Corkboard / outline view of synopses
 - [x] Notes section (characters, places, research) separate from manuscript
-- [ ] `[[wiki-links]]` between notes and scenes, backlinks
+- [x] `[[wiki-links]]` between notes and scenes, backlinks
 
 Search & replace (done):
 
@@ -311,6 +312,25 @@ Notes (done):
 - **Tests:** paths escaping `notes/`; listing; naming, clashes and case-only
   renames; outside edits noticed across a rename; trash round trip; backups.
 
+Wiki-links (done):
+
+- **Syntax** as in Obsidian: `[[Title]]`, `[[Title|text]]`, `[[Title#heading]]`
+  (opens the note, not the heading). A target is the title of a note or, if no
+  note has it, a scene, ignoring case. `[[Characters/Mara]]` or
+  `[[Chapter 2/Scene 1]]` tells equal titles apart; otherwise the first wins.
+- **Editor.** `[[` completes titles, adding the folder or chapter only when
+  needed. `Ctrl+click` or `Ctrl+Enter` opens a link; if nothing has that title
+  it offers to create a note. Live preview shows just the text off the cursor line.
+- **Backlinks.** "Linked from" under a note and in the scene details lists each
+  link with its context; clicking one opens it there.
+- **Renames.** After renaming or moving a note, scene or chapter, links that
+  would break or point elsewhere are rewritten. Scenes get a `links` snapshot
+  first and still show the same text; files that fail are reported.
+- **Commands.** `list_links(root)`; `rewrite_links(root, changes, files)`. What
+  a link refers to is decided only in the frontend (`links.ts`).
+- **Tests:** rewriting targets, headings and text; renaming back; listing over
+  scenes and notes; snapshots; CRLF.
+
 ### Phase 4 — Output
 
 - [ ] Compile manuscript: choose chapters/scenes, separators, front matter
@@ -334,6 +354,9 @@ Notes (done):
 - Notes have no snapshots, and project search covers scenes only.
 - Restoring a backup in place leaves notes as they are; "Open a copy" has the
   old ones.
+- Notes renamed outside Talcum don't have their links updated. Links in code
+  aren't highlighted, but are listed and rewritten.
+- Word counts include link markup: `[[Mara Berg|Mara]]` counts as two words.
 - Manifest is rewritten in full on every binder change.
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).

@@ -34,6 +34,7 @@ src-tauri/src/spell.rs      spellcheck language + per-project dictionary (Enchan
 src-tauri/src/watch.rs      scene/note file watcher + conflict-checked writes
 src-tauri/src/snapshot.rs   scene snapshots in .talcum/snapshots/ (dedup, pruning to .trash/)
 src-tauri/src/notes.rs      notes/ folder: listing, titles, path validation, create/rename
+src-tauri/src/links.rs      finds [[links]] and rewrites the targets the frontend tells it to
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
 src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore in place or to a new folder
 src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a replace
@@ -47,6 +48,9 @@ src/lib/history.ts          local-date keys, streak/total helpers for writing hi
 src/lib/settings.ts         appearance settings: defaults, validation, applying to the document
 src/lib/focusMode.ts        CodeMirror plugin dimming text outside the current paragraph/sentence
 src/lib/livePreview.ts      CodeMirror plugin hiding markdown syntax off the cursor line
+src/lib/links.ts            what [[links]] refer to, relinking after renames, backlinks (LINK regex must match links.rs)
+src/lib/wikiLinks.ts        CodeMirror [[link]] highlighting, completion, opening
+src/lib/Backlinks.svelte    "Linked from" list, in notes and scene details
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
 src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
@@ -92,6 +96,8 @@ src/app.css                 theme variables; light default, dark/sepia via :root
 - **Keyboard shortcuts** are defined only in `src/lib/shortcuts.ts` (the
   page dispatches through `matchShortcut`, the F1 dialog lists the table).
   Add new ones there, and to the README table.
+- **Changing titles or their order** (notes, scenes, chapters) goes through the
+  page's `keepLinks`, which rewrites the links that would break.
 - **Child components don't mutate parent state**; they call callback props.
 - **CodeMirror:** never `dispatch` from inside an update listener — use
   `EditorState.transactionExtender` or state fields. Extensions that toggle

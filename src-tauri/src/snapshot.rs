@@ -35,6 +35,8 @@ pub enum SnapshotKind {
     External,
     /// Before a project-wide replace.
     Replace,
+    /// Before updating links to something that was renamed.
+    Links,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

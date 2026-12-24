@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { SCENE_STATUSES, type Scene, type SceneMeta } from "./api.ts";
+  import { SCENE_STATUSES, type Scene, type SceneMeta, type SearchMatch } from "./api.ts";
+  import Backlinks from "./Backlinks.svelte";
+  import type { Backlink } from "./links.ts";
 
   let {
     scene,
@@ -7,6 +9,8 @@
     words,
     povs,
     tags,
+    backlinks,
+    onOpenLink,
     onUpdate,
     onClose,
   }: {
@@ -17,6 +21,9 @@
     povs: string[];
     /** Tags used anywhere in the project, for suggestions. */
     tags: string[];
+    /** Links to this scene. */
+    backlinks: Backlink[];
+    onOpenLink: (file: string, match: SearchMatch) => void;
     onUpdate: (patch: Partial<SceneMeta>) => void;
     onClose: () => void;
   } = $props();
@@ -119,6 +126,8 @@
       oninput={(e) => onUpdate({ synopsis: e.currentTarget.value })}
     ></textarea>
   </label>
+
+  <Backlinks links={backlinks} onOpen={onOpenLink} />
 </aside>
 
 <style>

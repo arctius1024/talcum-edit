@@ -23,6 +23,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 - Corkboard and outline: every scene's synopsis as cards or rows, to edit, drag into order and add to
 - Notes for characters, places and research, kept apart from the manuscript as plain files named by title
   (`notes/Characters/Mara.md`)
+- `[[Links]]` between notes and scenes, completed as you type and kept working when things are renamed;
+  notes and scene details list what links to them
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
@@ -45,6 +47,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Alt+F` | Search and replace in the whole project |
 | `Ctrl+,` | Project settings (theme, font, size, line width) |
 | `Ctrl+F` | Find / replace in scene |
+| `Ctrl+Enter` / `Ctrl+click` | Open the `[[link]]` |
 
 ## Development
 

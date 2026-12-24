@@ -139,8 +139,9 @@ export interface Notes {
 
 export const listNotes = (root: string) => invoke<Notes>("list_notes", { root });
 
-/** Creates an empty note called "Untitled" (numbered if need be) in `folder`. */
-export const newNote = (root: string, folder: string) => invoke<Note>("new_note", { root, folder });
+/** Creates an empty note in `folder`, called "Untitled" (numbered if need be) if no title is given. */
+export const newNote = (root: string, folder: string, title: string | null = null) =>
+  invoke<Note>("new_note", { root, folder, title });
 
 /** Renames a note and/or moves it to another folder; rejects if the title is taken or can't be a file name. */
 export const renameNote = (root: string, file: string, folder: string, title: string) =>
@@ -330,7 +331,7 @@ export interface ReplaceResult {
     count: number;
     /** Word count of the scene's new text. */
     words: number;
-    /** Id of the snapshot holding the text from before. */
+    /** Id of the snapshot holding the text from before; empty for notes. */
     snapshot: string;
   }[];
   /** Scenes left alone because of an error: [file, error]. */
@@ -345,6 +346,19 @@ export const searchProject = (root: string, query: SearchQuery) =>
 export const replaceInScenes = (root: string, query: SearchQuery, replacement: string, files: string[]) =>
   invoke<ReplaceResult>("replace_in_scenes", { root, query, replacement, files });
 
+/** Points links with the target `from` at `to`. */
+export interface LinkChange {
+  from: string;
+  to: string;
+}
+
+/** Finds every `[[link]]`: scenes in manuscript order, then notes. */
+export const listLinks = (root: string) => invoke<SceneMatches[]>("list_links", { root });
+
+/** Rewrites links in `files`, snapshotting scenes first. Links in scenes keep showing the same text. */
+export const rewriteLinks = (root: string, changes: LinkChange[], files: string[]) =>
+  invoke<ReplaceResult>("rewrite_links", { root, changes, files });
+
 /** Undoes a replace made with the same query and replacement; scenes edited since are left alone. */
 export const undoReplace = (
   root: string,
@@ -354,7 +368,7 @@ export const undoReplace = (
 ) => invoke<ReplaceResult>("undo_replace", { root, query, replacement, scenes });
 
 /** Why a snapshot was taken: by hand, or automatically before a risky change. */
-export type SnapshotKind = "manual" | "session" | "deletion" | "restore" | "external" | "replace";
+export type SnapshotKind = "manual" | "session" | "deletion" | "restore" | "external" | "replace" | "links";
 
 export interface Snapshot {
   /** Creation time in unix ms, `-n` suffixed on a clash. */

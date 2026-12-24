@@ -16,8 +16,10 @@
   import { onMount, tick } from "svelte";
   import { ask, message } from "@tauri-apps/plugin-dialog";
   import * as api from "./api.ts";
+  import Backlinks from "./Backlinks.svelte";
   import Editor from "./Editor.svelte";
   import type { FocusUnit } from "./focusMode.ts";
+  import { backlinksTo, type LinkTarget } from "./links.ts";
   import { countWords } from "./wordcount.ts";
 
   let {
@@ -26,6 +28,13 @@
     typewriter,
     focusUnit,
     preview,
+    list,
+    targets,
+    links,
+    onRefresh,
+    onRename,
+    onOpenLink,
+    onOpenAt,
     onSaveState,
     onNotify,
     onClose,
@@ -36,6 +45,18 @@
     typewriter: boolean;
     focusUnit: FocusUnit | null;
     preview: boolean;
+    list: api.Notes;
+    /** What links can point to. */
+    targets: LinkTarget[];
+    /** All links in the project. */
+    links: api.SceneMatches[];
+    /** Reloads `list`. */
+    onRefresh: () => Promise<void>;
+    /** Runs a rename, which returns the old and new file, and updates the links to the note. */
+    onRename: (rename: () => Promise<Record<string, string>>) => Promise<void>;
+    onOpenLink: (target: string) => void;
+    /** Opens a scene or note at a match. */
+    onOpenAt: (file: string, match: api.SearchMatch) => void;
     onSaveState: (state: SaveState) => void;
     /** Shows a transient message. */
     onNotify: (text: string) => void;
@@ -44,7 +65,6 @@
 
   const SAVE_DELAY_MS = 800;
 
-  let list = $state<api.Notes>({ folders: [], notes: [] });
   let listError = $state("");
   /** The open note. */
   let note = $state<api.Note | null>(null);
@@ -63,9 +83,11 @@
       .filter((g) => g.folder || g.notes.length),
   );
 
+  const backlinks = $derived(note ? backlinksTo(links, targets, note.file) : []);
+
   async function refreshList() {
     try {
-      list = await api.listNotes(root);
+      await onRefresh();
       listError = "";
     } catch (e) {
       listError = String(e);
@@ -187,11 +209,20 @@
     return true;
   }
 
-  /** Opens the note at a project path, e.g. one just restored from the trash. */
-  export async function show(file: string) {
+  /** Opens the note at a project path, with `match` selected if given. */
+  export async function show(file: string, match?: api.SearchMatch) {
     await refreshList();
     const target = list.notes.find((n) => n.file === file);
-    if (target) await open(target);
+    if (!target) return;
+    await open(target);
+    if (match && note?.file === file) editor.reveal(match.line, match.column, match.length);
+  }
+
+  /** Shows a note again after its file was rewritten by Talcum. */
+  export async function reload(file: string) {
+    if (note?.file !== file) return; // read again when it is opened
+    const text = await api.readScene(root, file);
+    if (note?.file === file) showDiskText(file, text);
   }
 
   export function focus() {
@@ -255,10 +286,14 @@
       return;
     }
     await withFile("Could not rename the note", async (old) => {
-      const renamed = await api.renameNote(root, old.file, folder, title);
-      editor.rekey(old.file, renamed.file);
-      note = renamed;
-      titleDraft = renamed.title;
+      await onRename(async () => {
+        const renamed = await api.renameNote(root, old.file, folder, title);
+        editor.rekey(old.file, renamed.file);
+        note = renamed;
+        titleDraft = renamed.title;
+        await refreshList();
+        return { [old.file]: renamed.file };
+      });
     });
   }
 
@@ -414,8 +449,11 @@
       <p class="none">Choose a note, or add one with ＋.</p>
     {/if}
     <div class={["editor-host", { hidden: !note }]} inert={!note || busy}>
-      <Editor bind:this={editor} onChange={onEdit} {typewriter} {focusUnit} {preview} />
+      <Editor bind:this={editor} onChange={onEdit} {typewriter} {focusUnit} {preview} links={targets} {onOpenLink} />
     </div>
+    {#if backlinks.length}
+      <div class="linked"><Backlinks links={backlinks} onOpen={onOpenAt} /></div>
+    {/if}
   </div>
 </section>
 
@@ -569,6 +607,15 @@
   .editor-host {
     flex: 1;
     min-height: 0;
+  }
+
+  .linked {
+    flex: none;
+    max-height: 30%;
+    overflow-y: auto;
+    padding: 0.6rem 1rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-panel);
   }
 
   .none {

@@ -31,43 +31,43 @@ pub struct Query {
 #[serde(rename_all = "camelCase")]
 pub struct Match {
     /// Line number, from 1.
-    line: usize,
+    pub line: usize,
     /// Start within the line and length, in UTF-16 units as the editor counts.
-    column: usize,
-    length: usize,
+    pub column: usize,
+    pub length: usize,
     /// The match and the text around it on its line.
-    before: String,
-    text: String,
-    after: String,
+    pub before: String,
+    pub text: String,
+    pub after: String,
 }
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneMatches {
-    file: String,
+    pub file: String,
     /// All matches in the scene, including any left out of `matches`.
-    count: usize,
-    matches: Vec<Match>,
+    pub count: usize,
+    pub matches: Vec<Match>,
 }
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Replaced {
-    file: String,
+    pub file: String,
     /// Replacements made.
-    count: usize,
+    pub count: usize,
     /// Word count of the scene's new text.
-    words: usize,
+    pub words: usize,
     /// Id of the snapshot holding the text from before.
-    snapshot: String,
+    pub snapshot: String,
 }
 
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplaceResult {
-    replaced: Vec<Replaced>,
+    pub replaced: Vec<Replaced>,
     /// Scenes left alone because of an error: (file, error).
-    failed: Vec<(String, String)>,
+    pub failed: Vec<(String, String)>,
 }
 
 /// A scene to put back when undoing a replace.
@@ -126,7 +126,7 @@ fn last_chars(s: &str, n: usize) -> usize {
 }
 
 /// Finds matches in `text`, describing at most `limit` of them.
-fn find(regex: &Regex, text: &str, limit: usize) -> (usize, Vec<Match>) {
+pub fn find(regex: &Regex, text: &str, limit: usize) -> (usize, Vec<Match>) {
     let mut matches = Vec::new();
     let mut count = 0;
     // Lines are counted as the editor does: `\r\n`, `\n` and `\r` all end one.
@@ -186,6 +186,22 @@ fn search(root: &Path, query: &Query) -> CmdResult<Vec<SceneMatches>> {
     Ok(results)
 }
 
+/// Snapshots a scene about to be changed; returns the id of the snapshot holding `text`.
+pub fn snapshot_before(
+    root: &Path,
+    file: &str,
+    text: &str,
+    kind: SnapshotKind,
+) -> CmdResult<String> {
+    if let Some(s) = snapshot::take(root, file, text, kind, "", snapshot::now_ms())? {
+        return Ok(s.id);
+    }
+    // Skipped because the newest snapshot already holds this text.
+    let all = snapshot::list_snapshots(root.to_string_lossy().into_owned(), file.to_owned())?;
+    let newest = all.into_iter().next().ok_or("no snapshot was taken")?;
+    Ok(newest.id)
+}
+
 /// Snapshots a scene and replaces its matches; `None` if there are none.
 fn replace_scene(
     watch: &SceneWatch,
@@ -200,18 +216,7 @@ fn replace_scene(
     if new == text {
         return Ok(None);
     }
-    let kind = SnapshotKind::Replace;
-    let snapshot = match snapshot::take(root, file, &text, kind, "", snapshot::now_ms())? {
-        Some(s) => s.id,
-        // Skipped because the newest snapshot already holds this text.
-        None => {
-            snapshot::list_snapshots(root.to_string_lossy().into_owned(), file.to_owned())?
-                .into_iter()
-                .next()
-                .ok_or("no snapshot was taken")?
-                .id
-        }
-    };
+    let snapshot = snapshot_before(root, file, &text, SnapshotKind::Replace)?;
     watch.write(root, file, new.as_bytes(), false)?;
     Ok(Some(Replaced {
         file: file.to_owned(),

@@ -152,7 +152,7 @@
   }
 
   /** Shows the given scene. `text` is only used the first time a key is seen. */
-  export function load(key: string, text: string) {
+  export function load(key: string, text: string, focus = true) {
     if (!view) return;
     if (currentKey) states.set(currentKey, view.state);
     currentKey = key;
@@ -163,7 +163,7 @@
     view.setState(state);
     // The cached state may predate a mode or setting change.
     view.dispatch({ effects: modeEffects() });
-    view.focus();
+    if (focus) view.focus();
   }
 
   /**

@@ -5,6 +5,7 @@
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
+  import Planner, { type PlanView } from "#lib/Planner.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
@@ -50,6 +51,8 @@
   let showTrash = $state(false);
   let showBackups = $state(false);
   let showSearch = $state(false);
+  /** The corkboard or outline shown over the editor, or null while writing. */
+  let plan = $state<PlanView | null>(null);
   let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
   let searchPanel = $state<ReturnType<typeof SearchPanel>>();
   /** Bumped when scenes or the manifest change on disk, so an open search runs again. */
@@ -210,7 +213,7 @@
   /** Opens the search panel (or focuses it), looking for the editor's selection if there is one. */
   async function openSearch() {
     if (!manifest) return;
-    const selected = editor?.selectedLineText();
+    const selected = plan ? "" : editor?.selectedLineText();
     if (selected?.trim()) search.text = selected;
     if (!showSearch) await flush();
     showSearch = true;
@@ -221,7 +224,7 @@
   async function openMatch(file: string, match: api.SearchMatch) {
     const scene = sceneByFile(file);
     if (!scene) return;
-    await selectScene(scene.id);
+    await openScene(scene.id);
     if (activeId === scene.id) editor?.reveal(match.line, match.column, match.length);
   }
 
@@ -619,6 +622,7 @@
     sessionSnapshots = new Set();
     snapshotText = null;
     showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = false;
+    plan = null;
     lastReplace = null;
     backupError = backupStatus = "";
     await getCurrentWindow().setTitle("Talcum");
@@ -674,6 +678,7 @@
     showSettings = false;
     showTrash = false;
     showBackups = false;
+    plan = null;
     backupError = backupStatus = "";
     lastReplace = null;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
@@ -719,14 +724,37 @@
     }
   }
 
+  /** Numbers scene selections, so a slow one can't override a newer one. */
+  let selection = 0;
+
   async function selectScene(id: string) {
+    const current = ++selection;
     if (!root || id === activeId) return;
     await flush();
     const found = findScene(id);
-    if (!found) return;
+    if (!found || current !== selection) return;
     const text = await api.readScene(root, found.scene.file);
+    if (current !== selection) return;
     activeId = id;
-    editor?.load(id, text);
+    editor?.load(id, text, plan === null);
+  }
+
+  /** Selects a scene and shows it in the editor, leaving the corkboard or outline. */
+  async function openScene(id: string) {
+    await selectScene(id);
+    if (plan) await closePlan();
+  }
+
+  async function closePlan() {
+    plan = null;
+    await tick(); // the editor can't take focus while hidden
+    editor?.focus();
+  }
+
+  function togglePlan(view: PlanView) {
+    if (!manifest) return;
+    if (plan === view) closePlan();
+    else plan = view;
   }
 
   // ---- Binder operations ----------------------------------------------------
@@ -775,9 +803,10 @@
     if ("language" in patch) activateSpellcheck();
   }
 
-  function updateScene(patch: Partial<api.SceneMeta>) {
-    if (!active) return;
-    Object.assign(active.scene, patch);
+  function updateScene(id: string, patch: Partial<api.SceneMeta>) {
+    const found = findScene(id);
+    if (!found) return;
+    Object.assign(found.scene, patch);
     scheduleManifestSave();
   }
 
@@ -931,6 +960,8 @@
     snapshot: takeSnapshot,
     snapshots: toggleSnapshots,
     search: openSearch,
+    corkboard: () => togglePlan("corkboard"),
+    outline: () => togglePlan("outline"),
     settings: () => manifest && (showSettings = !showSettings),
     binder: () => (showBinder = !showBinder),
     inspector: () => (showInspector = !showInspector),
@@ -1030,7 +1061,7 @@
         {manifest}
         {activeId}
         {counts}
-        onSelect={selectScene}
+        onSelect={openScene}
         onAddScene={addScene}
         onAddChapter={addChapter}
         onRenameProject={renameProject}
@@ -1046,6 +1077,8 @@
         onImport={chooseImport}
         onCloseProject={closeProject}
         onSearch={openSearch}
+        onShowCorkboard={() => (plan = "corkboard")}
+        onShowOutline={() => (plan = "outline")}
         onShowTrash={() => (showTrash = true)}
         onShowBackups={() => (showBackups = true)}
         onShowShortcuts={() => (showShortcuts = true)}
@@ -1053,14 +1086,33 @@
     {/if}
 
     <main class={{ empty: !active }} inert={replacing}>
-      <Editor
-        bind:this={editor}
-        onChange={onEdit}
-        {typewriter}
-        focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
-        preview={manifest.settings.livePreview}
-      />
-      {#if !active}
+      <div class={["editor-host", { covered: plan }]} inert={plan !== null}>
+        <Editor
+          bind:this={editor}
+          onChange={onEdit}
+          {typewriter}
+          focusUnit={focusMode ? (manifest.settings.focusUnit as FocusUnit) : null}
+          preview={manifest.settings.livePreview}
+        />
+      </div>
+      {#if plan}
+        <Planner
+          view={plan}
+          {manifest}
+          {activeId}
+          {counts}
+          onView={(view) => (plan = view)}
+          onSelect={selectScene}
+          onOpen={openScene}
+          onUpdate={updateScene}
+          onRenameChapter={renameChapter}
+          onRenameScene={renameScene}
+          onDropScene={dropScene}
+          onAddScene={addScene}
+          onAddChapter={addChapter}
+          onClose={closePlan}
+        />
+      {:else if !active}
         <div class="empty-msg">Add a chapter to start writing.</div>
       {/if}
     </main>
@@ -1073,7 +1125,7 @@
           words={counts[active.scene.file] ?? 0}
           {povs}
           {tags}
-          onUpdate={updateScene}
+          onUpdate={(patch) => updateScene(active.scene.id, patch)}
           onClose={() => (showInspector = false)}
         />
       {/key}
@@ -1232,6 +1284,11 @@
     min-width: 0;
   }
 
+  .editor-host {
+    height: 100%;
+  }
+
+  .editor-host.covered,
   main.empty :global(.cm-editor) {
     visibility: hidden;
   }

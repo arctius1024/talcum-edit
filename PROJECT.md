@@ -247,7 +247,7 @@ Backups (done):
 ### Phase 3 — Navigation & research
 
 - [x] Project-wide search & replace
-- [ ] Corkboard / outline view of synopses
+- [x] Corkboard / outline view of synopses
 - [ ] Notes section (characters, places, research) separate from manuscript
 - [ ] `[[wiki-links]]` between notes and scenes, backlinks
 
@@ -269,6 +269,21 @@ Search & replace (done):
   replacement, files)`; `undo_replace(root, query, replacement, scenes)`.
 - **Tests:** case, whole word, Unicode and quotes; positions with CRLF and
   emoji; order and cap; literal replacement; snapshots; undo; failures.
+
+Corkboard & outline (done):
+
+- **One planner, two layouts** (`Ctrl+Alt+B` cards, `Ctrl+Alt+O` rows, or the
+  project menu), grouped by chapter in manuscript order. It covers the editor,
+  which stays mounted, so undo history survives and the same shortcut returns.
+- **On each scene:** synopsis and status (editable in place), title
+  (double-click to rename), POV, tags and words. Edits go to the same manifest
+  fields as the details panel.
+- **Selecting** a card makes its scene the active one (details and snapshots
+  apply to it) without leaving; "Open", or a click in the binder, opens it in
+  the editor.
+- **Dragging** a scene by its heading moves it within or between chapters.
+  Chapters are moved, and scenes deleted, in the binder.
+- The view isn't remembered: a project always opens in the editor.
 
 ### Phase 4 — Output
 

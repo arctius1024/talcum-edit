@@ -50,6 +50,7 @@ src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; loa
 src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page
+src/lib/Planner.svelte      corkboard / outline of synopses, shown over the (still mounted) editor
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply

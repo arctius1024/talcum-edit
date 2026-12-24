@@ -14,6 +14,8 @@ export type ShortcutId =
   | "snapshots"
   | "settings"
   | "search"
+  | "corkboard"
+  | "outline"
   | "binder"
   | "inspector"
   | "typewriter"
@@ -86,6 +88,20 @@ export const SHORTCUTS: Shortcut[] = [
     matches: ctrl(","),
   },
 
+  {
+    id: "corkboard",
+    keys: "Ctrl+Alt+B",
+    description: "Corkboard: scenes as cards with their synopses",
+    group: "View",
+    matches: ctrl("b", { alt: true, code: "KeyB" }),
+  },
+  {
+    id: "outline",
+    keys: "Ctrl+Alt+O",
+    description: "Outline: scenes as rows with their synopses",
+    group: "View",
+    matches: ctrl("o", { alt: true, code: "KeyO" }),
+  },
   { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder", group: "View", matches: ctrl("\\") },
   {
     id: "inspector",

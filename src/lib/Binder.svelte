@@ -22,6 +22,8 @@
     onImport,
     onCloseProject,
     onSearch,
+    onShowCorkboard,
+    onShowOutline,
     onShowTrash,
     onShowBackups,
     onShowShortcuts,
@@ -47,6 +49,8 @@
     onImport: () => void;
     onCloseProject: () => void;
     onSearch: () => void;
+    onShowCorkboard: () => void;
+    onShowOutline: () => void;
     onShowTrash: () => void;
     onShowBackups: () => void;
     onShowShortcuts: () => void;
@@ -210,6 +214,8 @@
             Import markdown file… <kbd>Ctrl+Shift+O</kbd>
           </button>
           <button role="menuitem" onclick={() => choose(onSearch)}>Search project… <kbd>Ctrl+Alt+F</kbd></button>
+          <button role="menuitem" onclick={() => choose(onShowCorkboard)}>Corkboard <kbd>Ctrl+Alt+B</kbd></button>
+          <button role="menuitem" onclick={() => choose(onShowOutline)}>Outline <kbd>Ctrl+Alt+O</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowTrash)}>Trash…</button>
           <button role="menuitem" onclick={() => choose(onShowBackups)}>Backups…</button>
           <button role="menuitem" onclick={() => choose(onCloseProject)}>

@@ -18,7 +18,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 /// Must match `LINK` in `src/lib/links.ts`.
-static LINK: LazyLock<Regex> = LazyLock::new(|| {
+pub static LINK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\[\[([^\[\]|#\r\n]+)(#[^\[\]|\r\n]*)?(\|[^\[\]\r\n]*)?\]\]").expect("valid regex")
 });
 

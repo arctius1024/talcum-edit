@@ -1,18 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { ImportPreview } from "./api.ts";
+  import type { ImportPreview, ImportSplit } from "./api.ts";
 
   let {
     source,
     preview,
     busy,
+    onSplit,
     onImport,
     onCancel,
   }: {
-    /** Path of the file being imported. */
+    /** Path of the file or folder being imported. */
     source: string;
     preview: ImportPreview;
     busy: boolean;
+    /** Called to divide the source differently; the parent updates the preview. */
+    onSplit: (split: ImportSplit) => void;
     /** Called with the project title; the parent picks the folder and imports. */
     onImport: (title: string) => void;
     onCancel: () => void;
@@ -24,7 +27,15 @@
 
   const fileName = $derived(source.split(/[\\/]/).pop() ?? source);
   const chapterCount = $derived(preview.chapters.filter((c) => !c.divider).length);
+  const sceneCount = $derived(preview.chapters.reduce((n, c) => n + c.scenes, 0));
+  const split = $derived(preview.split);
+  /** Whether chapters have headings one level below theirs. */
+  const subheadings = $derived(split.chapters > 0 && (preview.headings[split.chapters] ?? 0) > 0);
   const dividerCount = $derived(preview.chapters.length - chapterCount);
+
+  function splitChapters(chapters: number) {
+    onSplit({ chapters, scenes: chapters > 0 ? "breaks" : "none" });
+  }
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key === "Escape" && !busy) {
@@ -50,13 +61,52 @@
       <input bind:value={title} disabled={busy} />
     </label>
 
+    <div class="split">
+      {#if !preview.folder}
+        <label>
+          Chapters start at
+          <select value={split.chapters} disabled={busy} onchange={(e) => splitChapters(Number(e.currentTarget.value))}>
+            <option value={0}>--- breaks</option>
+            {#each preview.headings as count, i (i)}
+              {#if count || split.chapters === i + 1}
+                <option value={i + 1}>{"#".repeat(i + 1)} headings ({count})</option>
+              {/if}
+            {/each}
+          </select>
+        </label>
+      {/if}
+      <label>
+        New scenes start at
+        <select
+          value={split.scenes}
+          disabled={busy}
+          onchange={(e) => onSplit({ ...split, scenes: e.currentTarget.value as ImportSplit["scenes"] })}
+        >
+          <option value="none">{preview.folder ? "each file only" : "each chapter only"}</option>
+          <option value="breaks">{split.chapters > 0 || preview.folder ? "***, --- or # breaks" : "*** or # breaks"}</option>
+          {#if subheadings || split.scenes === "headings"}
+            <option value="headings">{"#".repeat(split.chapters + 1)} headings</option>
+          {/if}
+        </select>
+      </label>
+    </div>
+
     <p class="summary">
       {chapterCount} chapter{chapterCount === 1 ? "" : "s"}{#if dividerCount}, plus {dividerCount} heading-only
         divider{dividerCount === 1 ? "" : "s"}{/if}
-      · {preview.sourceWords.toLocaleString()} words, all accounted for
+      · {sceneCount} scene{sceneCount === 1 ? "" : "s"} · {preview.sourceWords.toLocaleString()} words, all accounted for
     </p>
     <ul class="notes">
-      <li>Each <code>---</code> section becomes a chapter with one scene. Your original file is not changed.</li>
+      {#if preview.folder}
+        <li>Each file becomes a chapter, and each folder a chapter with its files as scenes. Your files are not changed.</li>
+      {:else}
+        <li>Your original file is not changed.</li>
+      {/if}
+      {#if preview.otherFiles}
+        <li class="warn">
+          {preview.otherFiles} other file{preview.otherFiles === 1 ? "" : "s"} (not markdown) will not be copied.
+        </li>
+      {/if}
       {#if preview.frontMatter}
         <li>Front matter is kept in <code>.talcum/import/front-matter.yml</code>.</li>
       {/if}
@@ -75,7 +125,7 @@
         <li class={{ divider: chapter.divider }}>
           <span class="title">{chapter.title}</span>
           <span class="excerpt">{chapter.divider ? "divider (empty chapter)" : chapter.excerpt}</span>
-          <span class="words">{chapter.words.toLocaleString()}</span>
+          <span class="words">{chapter.scenes > 1 ? `${chapter.scenes} scenes · ` : ""}{chapter.words.toLocaleString()}</span>
         </li>
       {/each}
     </ol>
@@ -152,6 +202,28 @@
   input:focus {
     outline: none;
     border-color: var(--accent);
+  }
+
+  .split {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.2rem;
+    color: var(--fg-muted);
+  }
+
+  .split label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  select {
+    color: var(--fg);
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.3rem 0.4rem;
+    font: inherit;
   }
 
   .summary {

@@ -8,6 +8,7 @@ export type ShortcutId =
   | "help"
   | "open"
   | "import"
+  | "export"
   | "close"
   | "save"
   | "snapshot"
@@ -51,6 +52,13 @@ export const SHORTCUTS: Shortcut[] = [
     description: "Import a markdown manuscript into a new project",
     group: "Project",
     matches: ctrl("o", { shift: true }),
+  },
+  {
+    id: "export",
+    keys: "Ctrl+Shift+E",
+    description: "Export the manuscript: Word, PDF, EPUB or markdown",
+    group: "Project",
+    matches: ctrl("e", { shift: true }),
   },
   {
     id: "close",

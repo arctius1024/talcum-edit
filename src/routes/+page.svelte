@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { ask, message, open } from "@tauri-apps/plugin-dialog";
+  import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
@@ -10,6 +10,7 @@
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
+  import ExportDialog from "#lib/ExportDialog.svelte";
   import ImportDialog from "#lib/ImportDialog.svelte";
   import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
   import SnapshotDialog from "#lib/SnapshotDialog.svelte";
@@ -17,6 +18,7 @@
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
   import { backupName, backupTime } from "#lib/backups.ts";
+  import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
   import { formatTime, isLargeDeletion } from "#lib/snapshots.ts";
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
@@ -84,7 +86,13 @@
   let snapshotText = $state<string | null>(null);
   /** Bumped when a snapshot is taken outside the dialog, so it reloads its list. */
   let snapshotRevision = $state(0);
-  /** A markdown file being imported, with its preview. */
+  let showExport = $state(false);
+  let exporting = $state(false);
+  let exportResult = $state<api.ExportResult | null>(null);
+  let exportError = $state("");
+  /** Where each format was last exported to since the project was opened, to suggest it again. */
+  let exportPaths: Record<string, string> = {};
+  /** A markdown file or folder being imported, with its preview. */
   let importing = $state<{ source: string; preview: api.ImportPreview } | null>(null);
   let importBusy = $state(false);
   let spell = $state<api.SpellLanguages | null>(null);
@@ -523,6 +531,50 @@
     }
   }
 
+  // ---- Export -----------------------------------------------------------------
+
+  function openExport() {
+    if (!manifest || exporting) return;
+    exportResult = null;
+    exportError = "";
+    showExport = true;
+  }
+
+  function updateExport(patch: Partial<api.ExportOptions>) {
+    if (!manifest) return;
+    Object.assign(manifest.export, patch);
+    scheduleManifestSave();
+  }
+
+  /** Saves everything, asks where to put the file, then exports the chosen scenes. */
+  async function exportManuscript() {
+    if (!root || !manifest || exporting) return;
+    const projectRoot = root;
+    const options = $state.snapshot(manifest.export);
+    const format = EXPORT_FORMATS.find((f) => f.value === options.format);
+    exporting = true;
+    exportResult = null;
+    exportError = "";
+    try {
+      const target = await save({
+        title: "Export manuscript",
+        defaultPath: exportPaths[options.format] ?? `${exportName(manifest.title)}.${format?.extension ?? options.format}`,
+        filters: format && [{ name: format.name, extensions: [format.extension] }],
+      });
+      if (!target || root !== projectRoot) return;
+      await flush();
+      if (pending || manifestDirty) throw new Error("Your latest changes could not be saved, so nothing was exported.");
+      const result = await api.exportProject(projectRoot, options, target);
+      if (root !== projectRoot) return;
+      exportPaths[options.format] = result.path;
+      exportResult = result;
+    } catch (e) {
+      if (root === projectRoot) exportError = e instanceof Error ? e.message : String(e);
+    } finally {
+      exporting = false;
+    }
+  }
+
   // ---- External changes -----------------------------------------------------
 
   let notice = $state("");
@@ -742,7 +794,8 @@
     dictionary = [];
     sessionSnapshots = new Set();
     snapshotText = null;
-    showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = false;
+    showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = showExport = false;
+    exportPaths = {};
     plan = null;
     notesMounted = false;
     lastReplace = null;
@@ -803,6 +856,8 @@
     showSettings = false;
     showTrash = false;
     showBackups = false;
+    showExport = false;
+    exportPaths = {};
     plan = null;
     notesMounted = false;
     noteSave = { status: "saved", error: "" };
@@ -831,11 +886,23 @@
       title: "Import a markdown manuscript",
       filters: [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }],
     });
-    if (typeof file !== "string") return;
+    if (typeof file === "string") await previewImport(file);
+  }
+
+  async function chooseImportFolder() {
+    const folder = await open({ directory: true, title: "Import a folder of markdown files" });
+    if (typeof folder === "string") await previewImport(folder);
+  }
+
+  /** Shows what importing a file or folder would create, divided as detected or as given. */
+  async function previewImport(source: string, split?: api.ImportSplit) {
+    importBusy = true;
     try {
-      importing = { source: file, preview: await api.previewImport(file) };
+      importing = { source, preview: await api.previewImport(source, split) };
     } catch (e) {
-      await message(String(e), { title: "Could not import this file", kind: "error" });
+      await message(String(e), { title: "Could not import this", kind: "error" });
+    } finally {
+      importBusy = false;
     }
   }
 
@@ -845,7 +912,12 @@
     if (typeof target !== "string") return;
     importBusy = true;
     try {
-      const projectRoot = await api.importMarkdown(importing.source, target, title);
+      const projectRoot = await api.importMarkdown(
+        importing.source,
+        target,
+        title,
+        $state.snapshot(importing.preview.split),
+      );
       importing = null;
       await loadProject(projectRoot);
     } catch (e) {
@@ -1112,6 +1184,7 @@
     help: () => (showShortcuts = !showShortcuts),
     open: chooseProject,
     import: chooseImport,
+    export: () => (showExport ? !exporting && (showExport = false) : openExport()),
     close: closeProject,
     save: flush,
     snapshot: takeSnapshot,
@@ -1240,6 +1313,8 @@
         onDeleteScene={deleteScene}
         onOpenProject={chooseProject}
         onImport={chooseImport}
+        onImportFolder={chooseImportFolder}
+        onExport={openExport}
         onCloseProject={closeProject}
         onSearch={openSearch}
         onShowCorkboard={() => showPlan("corkboard")}
@@ -1437,6 +1512,22 @@
       }}
     />
   {/if}
+  {#if showExport}
+    <ExportDialog
+      chapters={manifest.chapters}
+      {counts}
+      options={manifest.export}
+      busy={exporting}
+      result={exportResult}
+      error={exportError}
+      onUpdate={updateExport}
+      onExport={exportManuscript}
+      onClose={() => {
+        showExport = false;
+        focusEditor();
+      }}
+    />
+  {/if}
   {#if showSettings}
     <SettingsDialog
       settings={manifest.settings}
@@ -1454,6 +1545,7 @@
     <div class="welcome-actions">
       <button onclick={chooseProject}>Open project folder…</button>
       <button onclick={chooseImport}>Import markdown file…</button>
+      <button onclick={chooseImportFolder}>Import markdown folder…</button>
     </div>
     <p class="hint">Press <kbd>F1</kbd> for keyboard shortcuts.</p>
   </div>
@@ -1468,6 +1560,7 @@
     source={importing.source}
     preview={importing.preview}
     busy={importBusy}
+    onSplit={(split) => importing && previewImport(importing.source, split)}
     onImport={runImport}
     onCancel={() => (importing = null)}
   />

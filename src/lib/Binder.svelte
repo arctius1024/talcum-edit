@@ -20,6 +20,8 @@
     onDeleteScene,
     onOpenProject,
     onImport,
+    onImportFolder,
+    onExport,
     onCloseProject,
     onSearch,
     onShowCorkboard,
@@ -48,6 +50,8 @@
     onDeleteScene: (ci: number, si: number) => void;
     onOpenProject: () => void;
     onImport: () => void;
+    onImportFolder: () => void;
+    onExport: () => void;
     onCloseProject: () => void;
     onSearch: () => void;
     onShowCorkboard: () => void;
@@ -215,6 +219,8 @@
           <button role="menuitem" onclick={() => choose(onImport)}>
             Import markdown file… <kbd>Ctrl+Shift+O</kbd>
           </button>
+          <button role="menuitem" onclick={() => choose(onImportFolder)}>Import markdown folder…</button>
+          <button role="menuitem" onclick={() => choose(onExport)}>Export manuscript… <kbd>Ctrl+Shift+E</kbd></button>
           <button role="menuitem" onclick={() => choose(onSearch)}>Search project… <kbd>Ctrl+Alt+F</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowCorkboard)}>Corkboard <kbd>Ctrl+Alt+B</kbd></button>
           <button role="menuitem" onclick={() => choose(onShowOutline)}>Outline <kbd>Ctrl+Alt+O</kbd></button>

@@ -1,0 +1,8 @@
+body { margin: 5%; line-height: 1.4; }
+h1 { margin: 3em 0 2em; text-align: center; page-break-before: always; break-before: page; }
+h2 { margin: 2em 0 1em; text-align: center; }
+p { margin: 0; text-indent: 1.5em; }
+h1 + p, h2 + p, p.scene-break + p { text-indent: 0; }
+p.scene-break { margin: 1.5em 0; text-align: center; text-indent: 0; }
+blockquote { margin: 1em 2em; }
+img { max-width: 100%; }

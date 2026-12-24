@@ -25,6 +25,10 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   (`notes/Characters/Mara.md`)
 - `[[Links]]` between notes and scenes, completed as you type and kept working when things are renamed;
   notes and scene details list what links to them
+- Export to Word and PDF in standard manuscript format, to EPUB, or to a single markdown file, choosing
+  which chapters and scenes to include. Word and EPUB need [Pandoc](https://pandoc.org); PDF needs
+  LibreOffice as well
+- Import a markdown file, split at `---` or at headings, or a whole folder of files
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
@@ -32,7 +36,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 |---|---|
 | `F1` | Show all keyboard shortcuts |
 | `Ctrl+O` | Open / create project folder |
-| `Ctrl+Shift+O` | Import a markdown manuscript (one chapter per `---`) into a new project |
+| `Ctrl+Shift+O` | Import a markdown manuscript into a new project |
+| `Ctrl+Shift+E` | Export the manuscript: Word, PDF, EPUB or markdown |
 | `Ctrl+Shift+W` | Close project (back to the welcome screen; the next launch starts there too) |
 | `Ctrl+S` | Save now |
 | `Ctrl+Alt+S` | Take a snapshot of the scene |

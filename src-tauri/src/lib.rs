@@ -12,6 +12,8 @@
 //! ```
 
 mod backup;
+mod docx;
+mod export;
 mod import;
 mod links;
 mod notes;
@@ -94,6 +96,8 @@ struct Manifest {
     settings: Settings,
     #[serde(default)]
     backup: backup::BackupConfig,
+    #[serde(default)]
+    export: export::ExportOptions,
     chapters: Vec<Chapter>,
 }
 
@@ -261,6 +265,7 @@ fn open_project(root: String) -> CmdResult<Project> {
             session_goal: None,
             settings: Settings::default(),
             backup: backup::BackupConfig::default(),
+            export: Default::default(),
             chapters: vec![Chapter {
                 id: new_id(),
                 title: "Chapter 1".into(),
@@ -467,6 +472,8 @@ pub fn run() {
             backup::list_backups,
             backup::restore_backup,
             backup::restore_in_place,
+            export::export_project,
+            export::export_tools,
             import::preview_import,
             import::import_markdown,
             search::search_project,
@@ -557,6 +564,7 @@ mod tests {
         );
         assert_eq!(m.settings, Settings::default());
         assert_eq!(m.backup, backup::BackupConfig::default());
+        assert_eq!(m.export, export::ExportOptions::default());
     }
 
     #[test]

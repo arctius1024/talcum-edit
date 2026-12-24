@@ -38,7 +38,10 @@ src-tauri/src/links.rs      finds [[links]] and rewrites the targets the fronten
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
 src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore in place or to a new folder
 src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a replace
-src-tauri/src/import.rs     markdown manuscript importer (one chapter per `---`); never writes the source
+src-tauri/src/import.rs     markdown importer: a file split at `---` or headings, or a folder; never writes the source
+src-tauri/src/export.rs     compiles the manuscript to markdown, DOCX/EPUB (Pandoc) or PDF (DOCX via LibreOffice)
+src-tauri/src/docx.rs       manuscript format for Word: reference document, title page, document properties
+src-tauri/assets/           Word styles and EPUB stylesheet, compiled in
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
@@ -63,7 +66,9 @@ src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, res
 src/lib/TrashDialog.svelte     trash browser: items, preview, restore (placement done by the page)
 src/lib/backups.ts          backup intervals, folder name <-> time, size formatting
 src/lib/BackupDialog.svelte    backup folder/interval, backup list, restore a copy
-src/lib/ImportDialog.svelte    import preview (chapters, word check) before choosing a folder
+src/lib/ImportDialog.svelte    import preview (how to split, chapters, word check) before choosing a folder
+src/lib/export.ts           export formats and choices, which scenes are included
+src/lib/ExportDialog.svelte    export options and contents, result of the export
 src/lib/shortcuts.ts        every keyboard shortcut (keys, description, matcher); drives the F1 dialog
 src/lib/ShortcutsDialog.svelte F1 shortcut reference
 src/routes/+page.svelte     app state, autosave, project loading, binder operations, status bar

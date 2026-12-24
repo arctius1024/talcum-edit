@@ -50,6 +50,29 @@ export interface BackupConfig {
   intervalMinutes: number;
 }
 
+/** How to export, kept per project. Unknown values are refused when exporting. */
+export interface ExportOptions {
+  /** `docx`, `pdf`, `epub` or `markdown`. */
+  format: string;
+  author: string;
+  /** Address lines for the title page (DOCX and PDF). */
+  contact: string;
+  titlePage: boolean;
+  /** Markdown placed before the first chapter. */
+  frontMatter: string;
+  /** Text shown between scenes; empty for a blank line. */
+  sceneBreak: string;
+  /** Head scenes with their titles instead of separating them. */
+  sceneTitles: boolean;
+  /** What a single line break in a paragraph becomes: `break`, `paragraph` or `join`. */
+  lineBreaks: string;
+  smartQuotes: boolean;
+  /** `letter` or `a4` (DOCX and PDF). */
+  paper: string;
+  /** Ids of the chapters and scenes to leave out. */
+  excluded: string[];
+}
+
 export interface Manifest {
   version: number;
   title: string;
@@ -58,6 +81,7 @@ export interface Manifest {
   sessionGoal: number | null;
   settings: Settings;
   backup: BackupConfig;
+  export: ExportOptions;
   chapters: Chapter[];
 }
 
@@ -273,8 +297,17 @@ export const writeDictionary = (root: string, words: string[]) =>
 /** Copies words added via the webview's "Learn Spelling" into the project; returns the new list if any were. */
 export const syncLearnedWords = () => invoke<string[] | null>("sync_learned_words");
 
+/** How an imported file is divided. */
+export interface ImportSplit {
+  /** Level of the headings that start chapters, or 0 to split at `---`. Not used for folders. */
+  chapters: number;
+  /** Where new scenes start: nowhere, at breaks (`***`), or at headings one level below the chapters'. */
+  scenes: "none" | "breaks" | "headings";
+}
+
 export interface ChapterPreview {
   title: string;
+  scenes: number;
   words: number;
   /** Start of the first line of text. */
   excerpt: string;
@@ -285,7 +318,14 @@ export interface ChapterPreview {
 export interface ImportPreview {
   title: string;
   chapters: ChapterPreview[];
-  /** Words in the source file; always equal to the words imported. */
+  /** How the source was divided: as asked for, or else as detected. */
+  split: ImportSplit;
+  /** Headings of each level, 1 to 6; all 0 for a folder. */
+  headings: number[];
+  folder: boolean;
+  /** Files in a folder that aren't markdown and are left out. */
+  otherFiles: number;
+  /** Words in the source; always equal to the words imported. */
   sourceWords: number;
   frontMatter: boolean;
   skippedEmpty: number;
@@ -293,12 +333,36 @@ export interface ImportPreview {
   embeds: number;
 }
 
-/** Describes what importing a markdown file would create; writes nothing. */
-export const previewImport = (source: string) => invoke<ImportPreview>("preview_import", { source });
+/** Describes what importing a markdown file or folder would create; writes nothing. Without `split`, detects one. */
+export const previewImport = (source: string, split?: ImportSplit) =>
+  invoke<ImportPreview>("preview_import", { source, split });
 
 /** Creates a project in `target` (new or empty) from `source`; returns its root. The source is never modified. */
-export const importMarkdown = (source: string, target: string, title: string) =>
-  invoke<string>("import_markdown", { source, target, title });
+export const importMarkdown = (source: string, target: string, title: string, split: ImportSplit) =>
+  invoke<string>("import_markdown", { source, target, title, split });
+
+/** Which of the programs that exporting relies on are installed. */
+export interface ExportTools {
+  pandoc: boolean;
+  libreoffice: boolean;
+}
+
+export interface ExportResult {
+  /** The file written. */
+  path: string;
+  words: number;
+  /** Comments left out. */
+  comments: number;
+  /** Embedded files and web images left out. */
+  embeds: number;
+  warnings: string[];
+}
+
+export const exportTools = () => invoke<ExportTools>("export_tools");
+
+/** Compiles the saved manuscript into the file `target`, replacing it. */
+export const exportProject = (root: string, options: ExportOptions, target: string) =>
+  invoke<ExportResult>("export_project", { root, options, target });
 
 export interface SearchQuery {
   /** Literal text on a single line. */

@@ -33,7 +33,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, backup: { folder, intervalMinutes }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, backup: { folder, intervalMinutes }, export: { format, author, contact, titlePage, frontMatter, sceneBreak, sceneTitles, lineBreaks, smartQuotes, paper, excluded }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   notes/<folder>/<Title>.md   notes, named by title (Characters, Places, Research, or any other folder)
   .trash/          deleted scenes and notes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
@@ -67,6 +67,8 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-22 | Project search is a plain scan with the `regex` crate, not an index (`tantivy`) | A novel is a few MB, so a scan is fast enough, always current, and leaves nothing to keep in sync. |
 | 2026-12-24 | Notes are `notes/<folder>/<Title>.md`, listed from disk rather than in the manifest | Readable without Talcum, and `[[Title]]` links will also work in Obsidian. Files added or renamed elsewhere simply show up. The cost: renaming a note has to update links to it. |
 | 2026-12-24 | Renames rewrite links; in scenes the shown text is kept (`[[Mara]]` → `[[Mara Berg\|Mara]]`) | Renaming a note must not change the prose. To change the name in the text as well, use project-wide replace. |
+| 2026-12-24 | Export runs the installed Pandoc rather than bundling it or writing DOCX/EPUB ourselves | Pandoc handles footnotes, tables and valid EPUB packaging; bundling adds over 100 MB. Markdown export needs nothing installed. Revisit for Flatpak, where system programs aren't reachable. |
+| 2026-12-24 | PDF is the exported DOCX converted by LibreOffice, not Pandoc with a LaTeX engine | One definition of manuscript format, so PDF and DOCX match; LibreOffice is far more common on writers' machines than LaTeX. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -331,11 +333,45 @@ Wiki-links (done):
 - **Tests:** rewriting targets, headings and text; renaming back; listing over
   scenes and notes; snapshots; CRLF.
 
-### Phase 4 — Output
+### Phase 4 — Output ✅
 
-- [ ] Compile manuscript: choose chapters/scenes, separators, front matter
-- [ ] Export via Pandoc: DOCX (standard manuscript format), EPUB, PDF, single markdown
-- [ ] Import: existing markdown folder, or a single file split on headings (beyond the Phase 1.5 `---` importer)
+- [x] Compile manuscript: choose chapters/scenes, separators, front matter
+- [x] Export via Pandoc: DOCX (standard manuscript format), EPUB, PDF, single markdown
+- [x] Import: existing markdown folder, or a single file split on headings (beyond the Phase 1.5 `---` importer)
+
+Export (done):
+
+- **Dialog** (`Ctrl+Shift+E`, or the project menu): format, contents and layout
+  on one page. Options are kept in the manifest; left-out chapters and scenes
+  are stored by id, so new ones are included.
+- **Scenes are only read.** `[[Links]]` become their text. `%%comments%%`, HTML
+  comments, `![[embeds]]` and web images are left out, and counted in the
+  result. A scene file that can't be read stops the export.
+- **DOCX and PDF** use standard manuscript format: 12 pt Times, double spaced,
+  1 inch margins, "Surname / TITLE / page" header, new page per chapter, and a
+  title page with contact details.
+- **Between scenes:** `#`, `* * *`, a blank line, or scene titles. Breaks typed
+  in a scene (`***`) look the same, except in markdown, where they are kept.
+  Empty scenes are skipped; empty chapters keep their heading (dividers).
+- **Single line breaks** are kept by default, as the editor shows them; they
+  can become paragraphs, or be joined as markdown does.
+- **Writing the file** is atomic, after a successful conversion, and refused
+  inside the project's own folders. Temporary files are private and removed.
+- **Commands.** `export_project(root, options, target)`; `export_tools()`.
+- **Tests:** links, comments, code; line breaks; selection; clashing footnotes;
+  missing scenes; refused targets; DOCX/EPUB contents (if Pandoc is installed);
+  importing an exported file again.
+
+Import (done, extending Phase 1.5):
+
+- **A file** splits at `---` or at headings of a chosen level; higher headings
+  become dividers. The likelier way is preselected. Scenes can start at breaks
+  (`***`, `---`, a lone `#`) or at headings one level down.
+- **A folder:** each file is a chapter, each subfolder a chapter with its files
+  as scenes, in natural name order ("Chapter 10" after "Chapter 9"). Titles come
+  from a leading heading, front matter or the file name without its sorting
+  number. Hidden files and symlinks are ignored, other files counted.
+- The word check, untouched source and empty target apply as before.
 
 ### Phase 5 — Distribution
 
@@ -357,6 +393,13 @@ Wiki-links (done):
 - Notes renamed outside Talcum don't have their links updated. Links in code
   aren't highlighted, but are listed and rewritten.
 - Word counts include link markup: `[[Mara Berg|Mara]]` counts as two words.
+- Exported EPUBs have no cover image. Word files were checked in LibreOffice,
+  not in Word itself.
+- In exported markdown, reference-style links with the same label in different
+  scenes clash (footnotes are renumbered).
+- Splitting an imported file separates footnotes collected at its end from the
+  scenes that refer to them.
+- Folder import treats every markdown file as manuscript, notes included.
 - Manifest is rewritten in full on every binder change.
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).

@@ -22,7 +22,7 @@
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
   import type { MenuItem } from "#lib/Menu.svelte";
-  import { BOOK, loadFolded, saveFolded } from "#lib/binder.ts";
+  import { BOOK, loadFolded, renumbered, saveFolded } from "#lib/binder.ts";
   import { backupName, backupTime } from "#lib/backups.ts";
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
   import { dismissalOf, quoteFinder, sameDismissal } from "#lib/reviews.ts";
@@ -1182,6 +1182,19 @@
     });
   }
 
+  /** Renames "Chapter N" chapters to match their order, which stays as it is. */
+  async function renumberChapters() {
+    const { chapters } = manifest!;
+    const titles = renumbered(chapters.map((c) => c.title));
+    const changed = titles.filter((title, ci) => title !== chapters[ci].title).length;
+    if (!changed) return;
+    notify(`Renumbered ${changed} chapter${changed === 1 ? "" : "s"}.`);
+    await keepLinks(async () => {
+      titles.forEach((title, ci) => (chapters[ci].title = title));
+      await persistManifest();
+    });
+  }
+
   async function renameScene(ci: number, si: number, title: string) {
     await keepLinks(async () => {
       manifest!.chapters[ci].scenes[si].title = title;
@@ -1506,6 +1519,7 @@
         onAddChapter={addChapter}
         onRenameProject={renameProject}
         onRenameChapter={renameChapter}
+        onRenumberChapters={renumberChapters}
         onRenameScene={renameScene}
         onMoveChapter={moveChapter}
         onMoveScene={moveScene}

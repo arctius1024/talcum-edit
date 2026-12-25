@@ -32,3 +32,20 @@ const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFracti
 
 /** A word count short enough for the tree: `842`, `3.1k`, `96.4k`. */
 export const shortCount = (words: number) => compact.format(words).replace("K", "k");
+
+/** "Chapter 3", with or without a title after it: "Chapter 3: The Storm". */
+const NUMBERED = /^(\s*chapter\s+)(\d+)(?![\w]|[.,]\d)/i;
+
+/**
+ * Chapter titles with "Chapter N" counted from 1 in the order given. Other
+ * chapters, such as a prologue, keep their titles and aren't counted.
+ */
+export function renumbered(titles: string[]): string[] {
+  let n = 0;
+  return titles.map((title) =>
+    title.replace(NUMBERED, (_, chapter: string, old: string) => {
+      const number = String(++n);
+      return chapter + (old.startsWith("0") ? number.padStart(old.length, "0") : number); // "Chapter 01"
+    }),
+  );
+}

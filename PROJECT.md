@@ -452,11 +452,16 @@ Scene details in sections (done):
 
 ### Miscellaneous
 
-- [ ] Support chapter number re-naming for sequential chapter names eg
-  "Chapter 1" "Chapter 2" "Chapter 3" -> "Chapter 1" "Chapter 2" "Chapter 3". 
-  This should rename the chapters to match their position, _not_ re-order the 
-  chapters themselves.
+- [x] Renumber chapters: "Chapter 1" "Chapter 3" "Chapter 2" -> "Chapter 1"
+  "Chapter 2" "Chapter 3". Renames them to match their position; the order stays.
 
+Renumbering (done):
+
+- **"Renumber chapters"** in the book row's menu; greyed out if nothing would change.
+- **Only "Chapter N" titles** change, counted from 1. A title after the number
+  ("Chapter 3: The Storm") and leading zeros are kept.
+- **Other chapters** (a prologue, "Chapter One") keep their titles and aren't counted.
+- Goes through `keepLinks`, so `[[Chapter 3/Scene 1]]` follows its scene.
 
 ### Phase 5 — Distribution
 

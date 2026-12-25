@@ -60,7 +60,7 @@ src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; loa
 src/lib/pageParts.ts        CodeMirror block widgets showing elements above and below the text
 src/lib/SceneHeading.svelte scene title (click to rename), chapter, POV and words, above the text
 src/lib/Binder.svelte       book/chapter/scene tree; pure UI, all mutations via callback props
-src/lib/binder.ts           which parts of the tree are folded (localStorage, per project), short word counts
+src/lib/binder.ts           which parts of the tree are folded (localStorage, per project), chapter renumbering, short word counts
 src/lib/Rail.svelte         icon strip on the left edge: views, search, project menu, shortcuts, settings
 src/lib/Menu.svelte         popup menu (binder rows, add, project menu)
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats

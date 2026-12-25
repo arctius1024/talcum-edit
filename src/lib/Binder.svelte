@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { Manifest } from "./api.ts";
-  import { BOOK, shortCount } from "./binder.ts";
+  import { BOOK, renumbered, shortCount } from "./binder.ts";
   import Menu, { type MenuItem } from "./Menu.svelte";
 
   let {
@@ -15,6 +15,7 @@
     onAddChapter,
     onRenameProject,
     onRenameChapter,
+    onRenumberChapters,
     onRenameScene,
     onMoveChapter,
     onMoveScene,
@@ -34,6 +35,8 @@
     onAddChapter: () => void;
     onRenameProject: (title: string) => void;
     onRenameChapter: (ci: number, title: string) => void;
+    /** Makes the numbers in "Chapter N" titles follow the chapters' order. */
+    onRenumberChapters: () => void;
     onRenameScene: (ci: number, si: number, title: string) => void;
     onMoveChapter: (ci: number, delta: number) => Promise<void>;
     onMoveScene: (ci: number, si: number, delta: number) => Promise<void>;
@@ -193,8 +196,16 @@
 
   function rowMenu(item: Item): MenuItem[] {
     const rename = { label: "Rename", keys: "F2", action: () => startRename(item) };
-    if (item.kind === "book") return [rename, { label: "New chapter", action: onAddChapter }];
     const { chapters } = manifest;
+    if (item.kind === "book") {
+      const titles = chapters.map((c) => c.title);
+      const inOrder = renumbered(titles).every((title, ci) => title === titles[ci]);
+      return [
+        rename,
+        { label: "New chapter", action: onAddChapter },
+        { label: "Renumber chapters", separated: true, disabled: inOrder, action: onRenumberChapters },
+      ];
+    }
     const lastChapter = item.ci === chapters.length - 1;
     const first = item.ci === 0 && (item.kind === "chapter" || item.si === 0);
     const last = lastChapter && (item.kind === "chapter" || item.si === chapters[item.ci].scenes.length - 1);

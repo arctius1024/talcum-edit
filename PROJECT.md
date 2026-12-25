@@ -447,8 +447,8 @@ Scene review (done):
 - Focus mode's sentence detection is punctuation-based, so abbreviations
   ("Mr.", "e.g.") end a sentence early.
 - Live preview covers ATX headings, emphasis/strong/strikethrough, inline
-  code, blockquotes and inline links. Images, tables, reference links,
-  setext headings and fenced code still show raw syntax.
+  code, blockquotes, horizontal rules and inline links. Images, tables,
+  reference links, setext headings and fenced code still show raw syntax.
 - Restoring from the trash moves the file into `scenes/` before the manifest
   is saved; if that save fails the scene file exists but isn't in the binder.
 - `external` snapshots are only taken for the open scene (Talcum doesn't

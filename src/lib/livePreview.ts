@@ -1,8 +1,25 @@
 import { syntaxTree } from "@codemirror/language";
 import type { Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
 export const hidden = Decoration.replace({});
+
+class RuleWidget extends WidgetType {
+  toDOM() {
+    const rule = document.createElement("span");
+    rule.className = "cm-rule";
+    return rule;
+  }
+  eq() {
+    return true;
+  }
+  // Let clicks through, so clicking the rule puts the cursor on its line.
+  ignoreEvent() {
+    return false;
+  }
+}
+
+const rule = Decoration.replace({ widget: new RuleWidget() });
 const quoteLine = Decoration.line({ class: "cm-quote-line" });
 
 /** Line numbers touched by the selection, or none when the editor is unfocused. */
@@ -25,11 +42,11 @@ function build(view: EditorView): DecorationSet {
   // A node spanning two visible ranges is visited twice; record each decoration once.
   const seen = new Set<string>();
 
-  const hide = (from: number, to: number) => {
+  const hide = (from: number, to: number, deco = hidden) => {
     const key = `${from}:${to}`;
     if (from < to && !seen.has(key) && !active.has(doc.lineAt(from).number)) {
       seen.add(key);
-      decos.push(hidden.range(from, to));
+      decos.push(deco.range(from, to));
     }
   };
   /** End of a marker, including one following space if present. */
@@ -54,6 +71,9 @@ function build(view: EditorView): DecorationSet {
             break;
           case "QuoteMark":
             hide(node.from, withSpace(node.to));
+            break;
+          case "HorizontalRule":
+            hide(node.from, node.to, rule);
             break;
           case "Blockquote":
             for (let pos = node.from; pos <= node.to; ) {
@@ -84,8 +104,8 @@ function build(view: EditorView): DecorationSet {
 
 /**
  * Obsidian-style live preview: hides markdown syntax (heading and emphasis
- * markers, inline code ticks, quote markers, link URLs) except on the lines
- * holding the selection.
+ * markers, inline code ticks, quote markers, link URLs) and draws `---` as a
+ * rule, except on the lines holding the selection.
  */
 export function livePreview() {
   return [
@@ -111,6 +131,12 @@ export function livePreview() {
     ),
     EditorView.theme({
       ".cm-line.cm-quote-line": { borderLeft: "3px solid var(--border)", paddingLeft: "0.9em" },
+      ".cm-rule": {
+        display: "inline-block",
+        width: "100%",
+        verticalAlign: "middle",
+        borderTop: "1px solid var(--fg-muted)",
+      },
     }),
   ];
 }

@@ -10,9 +10,35 @@ import adapter from "@sveltejs/adapter-static";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
+/**
+ * Compiles a component before serving its styles. WebKit re-requests everything
+ * the last page load used at once, so after a dev server restart styles can be
+ * asked for before their component; vite-plugin-svelte then serves (and Vite
+ * caches) the component's source as CSS, which breaks the layout.
+ * @returns {import("vite").Plugin}
+ */
+function compileBeforeStyles() {
+  return {
+    name: "talcum:compile-before-styles",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, _res, next) => {
+        // @ts-expect-error type error without @types/node package
+        const [path, query = ""] = (req.url ?? "").split("?");
+        if (path.endsWith(".svelte") && /(^|&)type=style(&|$)/.test(query)) {
+          // A compile error is reported by the request for the component itself.
+          await server.environments.client.transformRequest(path).catch(() => {});
+        }
+        next();
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [
+    compileBeforeStyles(),
     sveltekit({
       preprocess: vitePreprocess(),
       adapter: adapter({

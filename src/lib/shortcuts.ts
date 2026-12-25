@@ -10,6 +10,7 @@ export type ShortcutId =
   | "import"
   | "export"
   | "close"
+  | "sketch"
   | "save"
   | "snapshot"
   | "snapshots"
@@ -68,6 +69,13 @@ export const SHORTCUTS: Shortcut[] = [
     description: "Close the project and return to the welcome screen",
     group: "Project",
     matches: ctrl("w", { shift: true }),
+  },
+  {
+    id: "sketch",
+    keys: "Ctrl+Alt+K",
+    description: "New sketch: a scene without a place in the book yet",
+    group: "Project",
+    matches: ctrl("k", { alt: true, code: "KeyK" }),
   },
   { id: "save", keys: "Ctrl+S", description: "Save now (autosave also runs as you type)", group: "Project", matches: ctrl("s") },
   {

@@ -14,6 +14,9 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   progress towards the project goal, divided into draft, revised and final words; rename, reorder (drag, or right-click for a menu), trash, and
   renumber chapters to match their order; a trash browser (project menu → Trash…)
   puts deleted scenes back where they were
+- Sketches: loose scenes without a place in the book yet, in their own section of the binder. Drag one into a
+  chapter or pull it in after the open scene when it fits, or set a scene aside there instead of deleting it.
+  They count towards your daily words, but not towards the book's total, and aren't exported
 - Buttons along the left edge for the manuscript, corkboard, outline, notes, statistics and search, with the project menu,
   shortcuts and settings below them
 - Scene title, point of view and word count above the text, if you want them; click the title to rename
@@ -51,6 +54,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Shift+W` | Close project (back to the welcome screen; the next launch starts there too) |
 | `Ctrl+S` | Save now |
 | `Ctrl+Alt+S` | Take a snapshot of the scene |
+| `Ctrl+Alt+K` | New sketch |
 | `Ctrl+Alt+H` | Scene snapshots: compare and restore |
 | `Ctrl+Alt+B` | Corkboard: scenes as cards with their synopses |
 | `Ctrl+Alt+O` | Outline: scenes as rows with their synopses |

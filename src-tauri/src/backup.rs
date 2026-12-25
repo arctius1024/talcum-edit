@@ -14,10 +14,10 @@
 
 use crate::notes::NOTES_DIR;
 use crate::snapshot::{self, SnapshotKind};
-use crate::trash::{SceneOrigin, trash_scene_file};
+use crate::trash::{SKETCHES, SceneOrigin, trash_scene_file};
 use crate::watch::SceneWatch;
 use crate::{
-    CmdResult, MANIFEST_FILE, META_DIR, Manifest, SCENES_DIR, TRASH_DIR, count_words, err,
+    Chapter, CmdResult, MANIFEST_FILE, META_DIR, Manifest, SCENES_DIR, TRASH_DIR, count_words, err,
     load_manifest, scene_path, unix_stamp, write_atomic, write_manifest,
 };
 use serde::{Deserialize, Serialize};
@@ -450,7 +450,7 @@ fn restore_manuscript(
     // here, and the safety backup may thin out the one being restored.
     let old = load_manifest(&source)?;
     let mut scenes = Vec::new();
-    for scene in old.chapters.iter().flat_map(|c| &c.scenes) {
+    for scene in old.all_scenes() {
         let text = match fs::read_to_string(scene_path(&source, &scene.file)?) {
             Ok(text) => text,
             // Already missing when it was backed up, which reads as empty.
@@ -482,10 +482,17 @@ fn restore_manuscript(
         &Manifest {
             title: old.title,
             chapters: old.chapters,
+            sketches: old.sketches,
             ..current.clone()
         },
     )?;
-    for (chapter_index, chapter) in current.chapters.iter().enumerate() {
+    let sketches = Chapter {
+        id: SKETCHES.into(),
+        title: "Sketches".into(),
+        scenes: current.sketches,
+    };
+    let chapters = current.chapters.iter().enumerate();
+    for (chapter_index, chapter) in chapters.chain([(0, &sketches)]) {
         for (scene_index, scene) in chapter.scenes.iter().enumerate() {
             if !restored.contains(scene.file.as_str()) {
                 let origin = SceneOrigin {
@@ -584,6 +591,46 @@ mod tests {
         assert!(same_project(Path::new(&target), first));
         let restored = crate::open_project(target).unwrap();
         assert_eq!(restored.word_counts.values().sum::<usize>(), 3);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn restores_sketches_and_trashes_newer_ones() {
+        let (base, root, folder) = setup();
+        let path = Path::new(&root);
+        let sketch = |title: &str, text: &str| {
+            let scene = crate::create_scene_file(path, title).unwrap();
+            fs::write(scene_path(path, &scene.file).unwrap(), text).unwrap();
+            let mut manifest = load_manifest(path).unwrap();
+            manifest.sketches.push(scene.clone());
+            write_manifest(path, &manifest).unwrap();
+            scene.file
+        };
+        let old = sketch("Old", "before");
+        back_up(&root, &folder, "2026-12-21_100000").unwrap();
+        fs::write(scene_path(path, &old).unwrap(), "after").unwrap();
+        let new = sketch("New", "newer");
+
+        let watch = SceneWatch::default();
+        let (from, now) = ("2026-12-21_100000", "2026-12-21_120000");
+        restore_manuscript(&watch, &root, &folder, from, now).unwrap();
+        let sketches = load_manifest(path).unwrap().sketches;
+        assert_eq!(sketches.len(), 1);
+        assert_eq!(sketches[0].file, old);
+        let read = |file: &str| fs::read_to_string(scene_path(path, file).unwrap());
+        assert_eq!(read(&old).unwrap(), "before");
+        assert!(read(&new).is_err());
+        let trashed = fs::read_dir(path.join(TRASH_DIR)).unwrap();
+        let sidecar = trashed
+            .map(|e| e.unwrap().path())
+            .find(|p| p.extension().is_some_and(|e| e == "json"))
+            .unwrap();
+        let origin: SceneOrigin =
+            serde_json::from_str(&fs::read_to_string(sidecar).unwrap()).unwrap();
+        assert_eq!(
+            (origin.chapter_id.as_str(), origin.scene_index),
+            (SKETCHES, 1)
+        );
         fs::remove_dir_all(base).unwrap();
     }
 

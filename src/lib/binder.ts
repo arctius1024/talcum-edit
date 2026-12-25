@@ -5,6 +5,25 @@ import type { Chapter, Manifest, SceneStatus } from "./api.ts";
 /** Stands for the book, the root of the tree, among chapter and scene ids. */
 export const BOOK = "book";
 
+/**
+ * The sketches are handled as one more group of scenes beside the chapters:
+ * this is its id, also in `trash.rs`, and `SKETCHES_AT` its place.
+ */
+export const SKETCHES = "sketches";
+export const SKETCHES_AT = -1;
+
+/** Chapter `ci`, or the sketches as if they were one. */
+export const groupAt = (manifest: Manifest, ci: number): Chapter =>
+  ci === SKETCHES_AT ? { id: SKETCHES, title: "Sketches", scenes: manifest.sketches } : manifest.chapters[ci];
+
+/** The first of "Sketch 1", "Sketch 2"… not in use. */
+export function sketchTitle(manifest: Manifest): string {
+  const used = new Set(manifest.sketches.map((s) => s.title));
+  let n = 1;
+  while (used.has(`Sketch ${n}`)) n++;
+  return `Sketch ${n}`;
+}
+
 const foldKey = (root: string) => `talcum.folded:${root}`;
 
 /** Ids folded when the project was last open here; empty if unknown. */
@@ -19,7 +38,7 @@ export function loadFolded(root: string): string[] {
 
 /** Remembers the folded ids, leaving out chapters that no longer exist. */
 export function saveFolded(root: string, folded: string[], manifest: Manifest) {
-  const ids = folded.filter((id) => id === BOOK || manifest.chapters.some((c) => c.id === id));
+  const ids = folded.filter((id) => id === BOOK || id === SKETCHES || manifest.chapters.some((c) => c.id === id));
   try {
     if (ids.length) localStorage.setItem(foldKey(root), JSON.stringify(ids));
     else localStorage.removeItem(foldKey(root));

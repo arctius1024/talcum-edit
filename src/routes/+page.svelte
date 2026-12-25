@@ -22,8 +22,17 @@
   import Statistics from "#lib/Statistics.svelte";
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
-  import type { MenuItem } from "#lib/Menu.svelte";
-  import { BOOK, loadFolded, renumbered, saveFolded } from "#lib/binder.ts";
+  import Menu, { type MenuItem } from "#lib/Menu.svelte";
+  import {
+    BOOK,
+    SKETCHES,
+    SKETCHES_AT,
+    groupAt,
+    loadFolded,
+    renumbered,
+    saveFolded,
+    sketchTitle,
+  } from "#lib/binder.ts";
   import { backupName, backupTime } from "#lib/backups.ts";
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
   import { dismissalOf, quoteFinder, sameDismissal } from "#lib/reviews.ts";
@@ -128,7 +137,10 @@
   let dictionary = $state<string[]>([]);
   let editor = $state<ReturnType<typeof Editor>>();
 
-  const total = $derived(Object.values(counts).reduce((a, b) => a + b, 0));
+  /** The book's words; sketches aren't part of it yet. */
+  const total = $derived(
+    (manifest?.chapters ?? []).flatMap((c) => c.scenes).reduce((sum, s) => sum + (counts[s.file] ?? 0), 0),
+  );
   const todayWords = $derived(history[today]?.words ?? 0);
   /** Fraction of `goal` reached, clamped to 0..1. */
   const progress = (value: number, goal: number) => Math.min(Math.max(value, 0) / goal, 1);
@@ -147,11 +159,13 @@
     const saved = savedAt ? `Last saved at ${formatTime(savedAt)}.` : "Everything is saved.";
     return { status: "saved", label: "Saved", hint: `${saved} ${backup}`.trim() };
   });
-  const allScenes = $derived(manifest?.chapters.flatMap((c) => c.scenes) ?? []);
-  /** What links can point to: notes first, then scenes in manuscript order. */
+  /** The chapters, then the sketches as if they were one. */
+  const groups = $derived(manifest ? [...manifest.chapters, groupAt(manifest, SKETCHES_AT)] : []);
+  const allScenes = $derived(groups.flatMap((c) => c.scenes));
+  /** What links can point to: notes first, then scenes in manuscript order, then sketches. */
   const linkTargets = $derived<LinkTarget[]>([
     ...noteList.notes.map(({ file, folder, title }) => ({ kind: "note" as const, file, group: folder, title })),
-    ...(manifest?.chapters ?? []).flatMap((c) =>
+    ...groups.flatMap((c) =>
       c.scenes.map(({ file, title }) => ({ kind: "scene" as const, file, group: c.title, title })),
     ),
   ]);
@@ -168,9 +182,11 @@
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
   }
 
+  /** A scene and where it is; for a sketch, `ci` is `SKETCHES_AT`. */
   function findScene(id: string | null) {
     if (!manifest || !id) return null;
-    for (const [ci, chapter] of manifest.chapters.entries()) {
+    for (const [i, chapter] of groups.entries()) {
+      const ci = chapter.id === SKETCHES ? SKETCHES_AT : i;
       const si = chapter.scenes.findIndex((s) => s.id === id);
       if (si >= 0) return { ci, si, chapter, scene: chapter.scenes[si] };
     }
@@ -1001,7 +1017,7 @@
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
     editor?.reset();
-    const first = project.manifest.chapters.flatMap((c) => c.scenes)[0];
+    const first = allScenes[0];
     if (first) {
       await selectScene(first.id, false); // leave the binder folded as it was
       await tick(); // the editor was hidden until now, so it couldn't take focus
@@ -1139,16 +1155,16 @@
 
   function revealScene(id: string) {
     const chapterId = findScene(id)?.chapter.id;
-    if (folded.includes(BOOK) || (chapterId && folded.includes(chapterId))) {
-      setFolded(folded.filter((f) => f !== BOOK && f !== chapterId));
-    }
+    const around = chapterId === SKETCHES ? [SKETCHES] : [BOOK, chapterId];
+    if (folded.some((f) => around.includes(f))) setFolded(folded.filter((f) => !around.includes(f)));
   }
 
-  /** Adds a scene to a chapter, at its end or at position `si`, and opens it. */
+  /** Adds a scene to a chapter or the sketches, at the end or at position `si`, and opens it. */
   async function addScene(ci: number, si?: number) {
     if (!root || !manifest) return;
-    const chapter = manifest.chapters[ci];
-    const scene = await api.newScene(root, `Scene ${chapter.scenes.length + 1}`);
+    const chapter = groupAt(manifest, ci);
+    const title = ci === SKETCHES_AT ? sketchTitle(manifest) : `Scene ${chapter.scenes.length + 1}`;
+    const scene = await api.newScene(root, title);
     // Another scene may have this title: links to it must not end up here.
     await keepLinks(async () => {
       chapter.scenes.splice(si ?? chapter.scenes.length, 0, scene);
@@ -1156,6 +1172,38 @@
       await persistManifest();
     });
     await selectScene(scene.id);
+  }
+
+  /** Starts a sketch, ready to type in whatever view is on screen. */
+  async function addSketch() {
+    await addScene(SKETCHES_AT);
+    if (plan) await closePlan();
+  }
+
+  /** The chapters to put the open sketch in, or the sketches to pull in after the open scene. */
+  let placeMenu = $state.raw<{ items: MenuItem[]; top: number; left: number; opener: HTMLElement } | null>(null);
+
+  function togglePlaceMenu(opener: HTMLElement) {
+    if (placeMenu || !manifest || !active) {
+      placeMenu = null;
+      return;
+    }
+    const { ci, si } = active;
+    const items =
+      ci === SKETCHES_AT
+        ? manifest.chapters.map(({ title, scenes }, to) => ({
+            label: title,
+            action: () => dropScene(ci, si, to, scenes.length),
+          }))
+        : manifest.sketches.map(({ id, title }, from) => ({
+            label: title,
+            action: async () => {
+              await dropScene(SKETCHES_AT, from, ci, si + 1);
+              await selectScene(id);
+            },
+          }));
+    const r = opener.getBoundingClientRect();
+    placeMenu = { items, top: r.bottom + 4, left: r.left, opener };
   }
 
   async function addChapter() {
@@ -1221,7 +1269,7 @@
 
   async function renameScene(ci: number, si: number, title: string) {
     await keepLinks(async () => {
-      manifest!.chapters[ci].scenes[si].title = title;
+      groupAt(manifest!, ci).scenes[si].title = title;
       await persistManifest();
     });
   }
@@ -1236,11 +1284,15 @@
     });
   }
 
-  /** Moves a scene within its chapter, spilling into the neighbouring chapter at the edges. */
+  /** Moves a scene within its chapter, spilling into the neighbouring chapter at the edges, or a sketch within its list. */
   async function moveScene(ci: number, si: number, delta: number) {
     const chapters = manifest!.chapters;
     let tci = ci;
     let tsi = si + delta;
+    if (ci === SKETCHES_AT) {
+      if (tsi >= 0 && tsi < manifest!.sketches.length) await dropScene(ci, si, ci, delta > 0 ? tsi + 1 : tsi);
+      return;
+    }
     if (tsi < 0) {
       tci = ci - 1;
       tsi = tci >= 0 ? chapters[tci].scenes.length : 0;
@@ -1267,12 +1319,18 @@
     });
   }
 
+  /** Moves a scene to before scene `toSi` of a chapter, or likewise from or to the sketches. */
   async function dropScene(fromCi: number, fromSi: number, toCi: number, toSi: number) {
-    const chapters = manifest!.chapters;
+    const from = groupAt(manifest!, fromCi).scenes;
+    const to = groupAt(manifest!, toCi);
     if (fromCi === toCi && (toSi === fromSi || toSi === fromSi + 1)) return;
     await keepLinks(async () => {
-      const [scene] = chapters[fromCi].scenes.splice(fromSi, 1);
-      chapters[toCi].scenes.splice(fromCi === toCi && toSi > fromSi ? toSi - 1 : toSi, 0, scene);
+      const [scene] = from.splice(fromSi, 1);
+      to.scenes.splice(fromCi === toCi && toSi > fromSi ? toSi - 1 : toSi, 0, scene);
+      if ((fromCi === SKETCHES_AT) !== (toCi === SKETCHES_AT)) {
+        revealScene(scene.id);
+        notify(`Moved “${scene.title}” to ${to.title}.`);
+      }
       await persistManifest();
     });
   }
@@ -1291,14 +1349,14 @@
         scene: $state.snapshot(found.scene),
         chapterId: found.chapter.id,
         chapterTitle: found.chapter.title,
-        chapterIndex: found.ci,
+        chapterIndex: Math.max(found.ci, 0), // sketches go by their id
         sceneIndex: found.si,
       });
       delete counts[found.scene.file];
       editor?.forget(id);
     }
     if (wasActive) {
-      const next = manifest.chapters.flatMap((c) => c.scenes).find((s) => !sceneIds.includes(s.id));
+      const next = allScenes.find((s) => !sceneIds.includes(s.id));
       if (next) await selectScene(next.id);
     }
   }
@@ -1319,7 +1377,7 @@
     const chapters = manifest.chapters;
     const origin = restored.origin;
     if (restored.kind === "scene" && origin) {
-      const chapter = chapters.find((c) => c.id === origin.chapterId);
+      const chapter = groups.find((c) => c.id === origin.chapterId);
       if (chapter) {
         chapter.scenes.splice(Math.min(origin.sceneIndex, chapter.scenes.length), 0, scene);
       } else {
@@ -1349,10 +1407,11 @@
   }
 
   async function deleteScene(ci: number, si: number) {
-    const scene = manifest!.chapters[ci].scenes[si];
+    const { scenes } = groupAt(manifest!, ci);
+    const scene = scenes[si];
     if (!(await ask(`Move “${scene.title}” to the project trash?`, { kind: "warning" }))) return;
     await trash([scene.id]);
-    manifest!.chapters[ci].scenes.splice(si, 1);
+    scenes.splice(si, 1);
     await persistManifest();
   }
 
@@ -1375,6 +1434,7 @@
     import: chooseImport,
     export: () => (showExport ? !exporting && (showExport = false) : openExport()),
     close: closeProject,
+    sketch: () => !replacing && addSketch(),
     save: () => {
       if (manifestSave.status === "error") manifestDirty = true; // try again
       flush();
@@ -1466,7 +1526,7 @@
         id={active.scene.id}
         title={active.scene.title}
         chapterTitle={active.chapter.title}
-        position={active.si + 1}
+        position={active.ci === SKETCHES_AT ? null : active.si + 1}
         pov={active.scene.pov}
         words={counts[active.scene.file] ?? 0}
         dimmed={focusMode}
@@ -1481,16 +1541,34 @@
 {/snippet}
 
 {#snippet nextScene()}
-  {#if active}
-    <button
-      class="next-scene"
-      title="Add a scene after this one"
-      onclick={() => active && addScene(active.ci, active.si + 1)}
-    >
-      ＋ New scene
-    </button>
+  {#if active && manifest}
+    {const sketch = $derived(active.ci === SKETCHES_AT)}
+    {#if !sketch}
+      <button
+        class="next-scene"
+        title="Add a scene after this one"
+        onclick={() => active && addScene(active.ci, active.si + 1)}
+      >
+        ＋ New scene
+      </button>
+    {/if}
+    {#if sketch ? manifest.chapters.length : manifest.sketches.length}
+      <button
+        class="next-scene"
+        title={sketch ? "Give this sketch a place in the book" : "Put a sketch after this scene"}
+        aria-haspopup="menu"
+        aria-expanded={placeMenu !== null}
+        onclick={(e) => togglePlaceMenu(e.currentTarget)}
+      >
+        {sketch ? "Move to chapter…" : "＋ Pull from sketches"}
+      </button>
+    {/if}
   {/if}
 {/snippet}
+
+{#if placeMenu}
+  <Menu {...placeMenu} onClose={() => (placeMenu = null)} />
+{/if}
 
 {#if root && manifest}
   <div
@@ -1522,7 +1600,7 @@
         {root}
         {search}
         titles={Object.fromEntries(
-          manifest.chapters.flatMap((c) => c.scenes.map((s) => [s.file, { chapter: c.title, scene: s.title }])),
+          groups.flatMap((c) => c.scenes.map((s) => [s.file, { chapter: c.title, scene: s.title }])),
         )}
         revision={contentRevision}
         busy={replacing}
@@ -1545,6 +1623,7 @@
         onSelect={openScene}
         onAddScene={addScene}
         onAddChapter={addChapter}
+        onAddSketch={addSketch}
         onRenameProject={renameProject}
         onRenameChapter={renameChapter}
         onRenumberChapters={renumberChapters}

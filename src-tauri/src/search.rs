@@ -167,7 +167,7 @@ fn search(root: &Path, query: &Query) -> CmdResult<Vec<SceneMatches>> {
     let manifest = load_manifest(root)?;
     let mut results = Vec::new();
     let mut left = MAX_MATCHES;
-    for scene in manifest.chapters.iter().flat_map(|c| &c.scenes) {
+    for scene in manifest.all_scenes() {
         let text = match fs::read_to_string(scene_path(root, &scene.file)?) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => continue,
@@ -344,6 +344,23 @@ mod tests {
         let scenes = &manifest.chapters[0].scenes;
         let files = scenes.iter().map(|s| s.file.clone()).collect();
         (root, files)
+    }
+
+    #[test]
+    fn finds_and_links_sketches_after_the_scenes() {
+        let (root, files) = project(&["the [[Quay]]", "a [[Quay]] sketch"]);
+        let mut manifest = load_manifest(&root).unwrap();
+        let sketch = manifest.chapters[0].scenes.remove(1);
+        manifest.sketches.push(sketch);
+        crate::write_manifest(&root, &manifest).unwrap();
+        let found = search(&root, &query("quay", false, false)).unwrap();
+        let found: Vec<_> = found.into_iter().map(|s| s.file).collect();
+        assert_eq!(found, files);
+        let r = root.to_string_lossy().into_owned();
+        assert_eq!(crate::links::list_links(r.clone()).unwrap().len(), 2);
+        let counts = crate::open_project(r).unwrap().word_counts;
+        assert_eq!(counts[&files[1]], 3);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

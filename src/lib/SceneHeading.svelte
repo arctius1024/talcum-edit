@@ -15,8 +15,8 @@
     id: string;
     title: string;
     chapterTitle: string;
-    /** The scene's place in its chapter, from 1. */
-    position: number;
+    /** The scene's place in its chapter, from 1; null for a sketch, which has none. */
+    position: number | null;
     pov: string;
     words: number;
     /** Fades with the rest of the text in focus mode. */
@@ -63,7 +63,7 @@
 </script>
 
 <header class={{ dimmed }}>
-  <p class="place">{chapterTitle}{#if !numbered}{" · "}Scene {position}{/if}</p>
+  <p class="place">{chapterTitle}{#if position !== null && !numbered}{" · "}Scene {position}{/if}</p>
   {#if editing}
     <input aria-label="Scene title" bind:this={input} bind:value={draft} onkeydown={onKeydown} onblur={commit} />
   {:else}

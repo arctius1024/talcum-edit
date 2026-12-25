@@ -85,6 +85,8 @@ export interface Manifest {
   backup: BackupConfig;
   export: ExportOptions;
   chapters: Chapter[];
+  /** Scenes without a place in the book yet; not counted or exported. */
+  sketches: Scene[];
 }
 
 export interface Project {

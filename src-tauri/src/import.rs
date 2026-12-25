@@ -789,6 +789,7 @@ pub fn import_markdown(
             backup: Default::default(),
             export: Default::default(),
             chapters,
+            sketches: Vec::new(),
         },
     )?;
     Ok(root.to_string_lossy().into_owned())

@@ -29,13 +29,12 @@ pub struct LinkChange {
     to: String,
 }
 
-/// All links by file, scenes in manuscript order, then notes.
+/// All links by file: scenes in manuscript order, sketches, then notes.
 fn list(root: &Path) -> CmdResult<Vec<SceneMatches>> {
     let manifest = load_manifest(root)?;
-    let scenes = manifest.chapters.into_iter().flat_map(|c| c.scenes);
     let notes = notes::list(root)?.notes.into_iter().map(|n| n.file);
     let mut found = Vec::new();
-    for file in scenes.map(|s| s.file).chain(notes) {
+    for file in manifest.all_scenes().map(|s| s.file.clone()).chain(notes) {
         let text = match fs::read_to_string(content_path(root, &file)?) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => continue,

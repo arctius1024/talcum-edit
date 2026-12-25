@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The `chapter_id` of a trashed sketch; `SKETCHES` in `src/lib/binder.ts`.
+pub const SKETCHES: &str = "sketches";
+
 /// Where a trashed scene was in the manifest.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]

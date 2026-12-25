@@ -82,7 +82,7 @@
   onkeydown={onKeydown}
   oncontextmenu={(e) => e.preventDefault()}
 >
-  {#each items as item (item.label)}
+  {#each items as item, i (i)}
     {#if item.separated}<div class="separator" role="separator"></div>{/if}
     <button
       role="menuitem"
@@ -103,6 +103,8 @@
     flex-direction: column;
     min-width: 12rem;
     max-width: 22rem;
+    max-height: calc(100vh - 8px);
+    overflow-y: auto;
     padding: 0.25rem;
     background: var(--bg);
     border: 1px solid var(--border);
@@ -113,6 +115,7 @@
   }
 
   button {
+    flex: none;
     display: flex;
     justify-content: space-between;
     gap: 1rem;
@@ -140,6 +143,7 @@
   }
 
   .separator {
+    flex: none;
     height: 1px;
     margin: 0.25rem 0.5rem;
     background: var(--border);

@@ -1,7 +1,16 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { Manifest } from "./api.ts";
-  import { BOOK, chapterStatus, renumbered, shortCount, wordsByStatus } from "./binder.ts";
+  import type { Manifest, Scene } from "./api.ts";
+  import {
+    BOOK,
+    SKETCHES,
+    SKETCHES_AT,
+    chapterStatus,
+    groupAt,
+    renumbered,
+    shortCount,
+    wordsByStatus,
+  } from "./binder.ts";
   import Menu, { type MenuItem } from "./Menu.svelte";
 
   let {
@@ -13,6 +22,7 @@
     onSelect,
     onAddScene,
     onAddChapter,
+    onAddSketch,
     onRenameProject,
     onRenameChapter,
     onRenumberChapters,
@@ -27,16 +37,18 @@
     manifest: Manifest;
     activeId: string | null;
     counts: Record<string, number>;
-    /** Ids of the folded chapters, and `BOOK` if the whole tree is. */
+    /** Ids of the folded chapters, and `BOOK` and `SKETCHES` if those are. */
     folded: string[];
     onFold: (folded: string[]) => void;
     onSelect: (sceneId: string) => void;
     onAddScene: (ci: number) => void;
     onAddChapter: () => void;
+    onAddSketch: () => void;
     onRenameProject: (title: string) => void;
     onRenameChapter: (ci: number, title: string) => void;
     /** Makes the numbers in "Chapter N" titles follow the chapters' order. */
     onRenumberChapters: () => void;
+    /** In this and the callbacks below, `ci` can be `SKETCHES_AT`. */
     onRenameScene: (ci: number, si: number, title: string) => void;
     onMoveChapter: (ci: number, delta: number) => Promise<void>;
     onMoveScene: (ci: number, si: number, delta: number) => Promise<void>;
@@ -55,6 +67,7 @@
   type Item = { id: string; title: string } & (
     | { kind: "book" }
     | { kind: "chapter"; ci: number }
+    | { kind: "sketches" }
     | { kind: "scene"; ci: number; si: number }
   );
 
@@ -65,15 +78,21 @@
   /** The rows on screen, top to bottom. */
   const items = $derived.by(() => {
     const rows: Item[] = [{ kind: "book", id: BOOK, title: manifest.title }];
-    if (!isOpen(BOOK)) return rows;
-    for (const [ci, { id, title, scenes }] of manifest.chapters.entries()) {
-      rows.push({ kind: "chapter", id, title, ci });
-      if (isOpen(id)) scenes.forEach((s, si) => rows.push({ kind: "scene", id: s.id, title: s.title, ci, si }));
+    const addScenes = (scenes: Scene[], ci: number) =>
+      scenes.forEach((s, si) => rows.push({ kind: "scene", id: s.id, title: s.title, ci, si }));
+    if (isOpen(BOOK)) {
+      for (const [ci, { id, title, scenes }] of manifest.chapters.entries()) {
+        rows.push({ kind: "chapter", id, title, ci });
+        if (isOpen(id)) addScenes(scenes, ci);
+      }
     }
+    rows.push({ kind: "sketches", id: SKETCHES, title: "Sketches" });
+    if (isOpen(SKETCHES)) addScenes(manifest.sketches, SKETCHES_AT);
     return rows;
   });
 
   const activeChapter = $derived(manifest.chapters.findIndex((c) => c.scenes.some((s) => s.id === activeId)));
+  const sketchActive = $derived(manifest.sketches.some((s) => s.id === activeId));
   const allFolded = $derived(manifest.chapters.every((c) => folded.includes(c.id)));
 
   /** The row last focused; Tab enters the tree there, or at the open scene. */
@@ -87,9 +106,10 @@
     onFold(open ? folded.filter((f) => f !== id) : [...folded, id]);
   }
 
-  /** Folds or opens every chapter, keeping the book itself open. */
+  /** Folds or opens every chapter, keeping the book itself open and the sketches as they are. */
   function foldAll(fold: boolean) {
-    onFold(fold ? manifest.chapters.map((c) => c.id) : []);
+    const sketches = folded.filter((id) => id === SKETCHES);
+    onFold(fold ? [...sketches, ...manifest.chapters.map((c) => c.id)] : sketches);
   }
 
   const row = (id: string) => tree.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
@@ -126,7 +146,7 @@
   }
 
   async function move(item: Item, delta: number) {
-    if (item.kind === "book") return;
+    if (item.kind === "book" || item.kind === "sketches") return;
     if (item.kind === "chapter") await onMoveChapter(item.ci, delta);
     else await onMoveScene(item.ci, item.si, delta);
     await focusRow(item.id);
@@ -158,7 +178,7 @@
     } else if (e.key === "ArrowLeft") {
       if (folds && isOpen(item.id)) setOpen(item.id, false);
       else if (item.kind === "chapter") focusRow(BOOK);
-      else if (item.kind === "scene") focusRow(manifest.chapters[item.ci].id);
+      else if (item.kind === "scene") focusRow(groupAt(manifest, item.ci).id);
     } else if (e.key === "Enter" || e.key === " ") activate(item);
     else if (e.key === "F2") startRename(item);
     else if (e.key === "Delete") remove(item);
@@ -206,6 +226,26 @@
         { label: "Renumber chapters", separated: true, disabled: inOrder, action: onRenumberChapters },
       ];
     }
+    if (item.kind === "sketches") return [{ label: "New sketch", keys: "Ctrl+Alt+K", action: onAddSketch }];
+    if (item.kind === "scene" && item.ci === SKETCHES_AT) {
+      return [
+        rename,
+        {
+          label: "Move to chapter…",
+          separated: true,
+          disabled: !chapters.length,
+          action: () => openChapterMenu(item),
+        },
+        { label: "Move up", keys: "Alt+↑", disabled: item.si === 0, action: () => move(item, -1) },
+        {
+          label: "Move down",
+          keys: "Alt+↓",
+          disabled: item.si === manifest.sketches.length - 1,
+          action: () => move(item, 1),
+        },
+        { label: "Move to trash…", keys: "Del", separated: true, action: () => remove(item) },
+      ];
+    }
     const lastChapter = item.ci === chapters.length - 1;
     const first = item.ci === 0 && (item.kind === "chapter" || item.si === 0);
     const last = lastChapter && (item.kind === "chapter" || item.si === chapters[item.ci].scenes.length - 1);
@@ -214,8 +254,31 @@
       ...(item.kind === "chapter" ? [{ label: "New scene", action: () => onAddScene(item.ci) }] : []),
       { label: "Move up", keys: "Alt+↑", separated: true, disabled: first, action: () => move(item, -1) },
       { label: "Move down", keys: "Alt+↓", disabled: last, action: () => move(item, 1) },
+      ...(item.kind === "scene"
+        ? [
+            {
+              label: "Move to sketches",
+              action: () => onDropScene(item.ci, item.si, SKETCHES_AT, manifest.sketches.length),
+            },
+          ]
+        : []),
       { label: "Move to trash…", keys: "Del", separated: true, action: () => remove(item) },
     ];
+  }
+
+  /** The chapters a sketch can be moved to the end of. */
+  function openChapterMenu(item: Item & { kind: "scene" }) {
+    const opener = row(item.id);
+    const r = opener?.firstElementChild?.getBoundingClientRect();
+    menu = {
+      items: manifest.chapters.map(({ title, scenes }, ci) => ({
+        label: title,
+        action: () => onDropScene(item.ci, item.si, ci, scenes.length),
+      })),
+      top: r?.bottom ?? 0,
+      left: (r?.left ?? 0) + 24,
+      opener,
+    };
   }
 
   /** New scenes go to the open scene's chapter, else the last one. */
@@ -229,6 +292,7 @@
         action: () => onAddScene(ci),
       },
       { label: "New chapter", action: onAddChapter },
+      { label: "New sketch", keys: "Ctrl+Alt+K", action: onAddSketch },
     ];
   }
 
@@ -238,6 +302,7 @@
   let draft = $state("");
 
   async function startRename(item: Item) {
+    if (item.kind === "sketches") return;
     editingId = item.id;
     draft = item.title;
     await tick();
@@ -251,7 +316,7 @@
     if (!title || title === item.title) return;
     if (item.kind === "book") onRenameProject(title);
     else if (item.kind === "chapter") onRenameChapter(item.ci, title);
-    else onRenameScene(item.ci, item.si, title);
+    else if (item.kind === "scene") onRenameScene(item.ci, item.si, title);
   }
 
   function renameKeys(e: KeyboardEvent, item: Item) {
@@ -324,12 +389,16 @@
     drop = isNoop(drag, target) ? null : target;
   }
 
-  /** Chapter drags drop before/after the chapter; scene drags onto its header drop first in it. */
+  /**
+   * Chapter drags drop before/after the chapter; scene drags onto its header drop first in it.
+   * Also for the sketches, where chapters can't go.
+   */
   function chapterDragover(e: DragEvent, ci: number) {
-    if (drag?.kind === "chapter") offer(e, { kind: "chapter", ci: lowerHalf(e) ? ci + 1 : ci });
+    if (drag?.kind === "chapter" && ci === SKETCHES_AT) drop = null;
+    else if (drag?.kind === "chapter") offer(e, { kind: "chapter", ci: lowerHalf(e) ? ci + 1 : ci });
     else if ((e.target as Element).closest(".chapter-row")) {
       offer(e, { kind: "scene", ci, si: 0 });
-      if (drag) spring(manifest.chapters[ci].id);
+      if (drag) spring(groupAt(manifest, ci).id);
     } else if (springing !== sprung) {
       clearTimeout(springTimer); // moved on before it opened
       springing = sprung;
@@ -342,7 +411,7 @@
     const t = drop;
     endDrag();
     if (d?.kind === "scene" && t?.kind === "scene") {
-      setOpen(manifest.chapters[t.ci].id, true); // show where it went
+      setOpen(groupAt(manifest, t.ci).id, true); // show where it went
       onDropScene(d.ci, d.si, t.ci, t.si);
     }
     if (d?.kind === "chapter" && t?.kind === "chapter") onDropChapter(d.ci, t.ci);
@@ -377,7 +446,7 @@
   const progressText = $derived(progress.map((p) => `${p.words.toLocaleString()} ${p.status}`).join(" · "));
 </script>
 
-{#snippet content(item: Item, words: number)}
+{#snippet content(item: Item, count: number, noun = "word")}
   {#if editingId === item.id}
     <!-- svelte-ignore a11y_autofocus -->
     <input
@@ -390,7 +459,7 @@
     />
   {:else}
     <span class="title" title={item.title}>{item.title}</span>
-    <span class="count" title="{words.toLocaleString()} words">{words ? shortCount(words) : ""}</span>
+    <span class="count" title="{count.toLocaleString()} {noun}{count === 1 ? '' : noun === 'sketch' ? 'es' : 's'}">{count ? shortCount(count) : ""}</span>
     <button
       class="more"
       title="Actions"
@@ -405,6 +474,39 @@
 
 {#snippet arrow(id: string)}
   <svg class={["arrow", { open: isOpen(id) }]} viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5 7 5 3 8.5z" /></svg>
+{/snippet}
+
+{#snippet sceneRow(scene: Scene, ci: number, si: number, last: boolean)}
+  <li
+    role="treeitem"
+    aria-selected={scene.id === activeId}
+    aria-label="{scene.title}, {scene.status}"
+    data-id={scene.id}
+    tabindex={tabId === scene.id ? 0 : -1}
+    class={{ dragging: drag?.kind === "scene" && drag.ci === ci && drag.si === si }}
+    draggable={editingId === null}
+    ondragstart={(e) => startDrag(e, { kind: "scene", ci, si })}
+    ondragend={endDrag}
+    ondragover={(e) => offer(e, { kind: "scene", ci, si: lowerHalf(e) ? si + 1 : si })}
+  >
+    <div
+      class={[
+        "row scene-row",
+        {
+          active: scene.id === activeId,
+          blank: !counts[scene.file],
+          "drop-before": sceneDropAt(ci, si),
+          "drop-after": last && sceneDropAt(ci, si + 1),
+        },
+      ]}
+    >
+      <span class={["marker status", scene.status]} title={scene.status}></span>
+      {@render content(
+        { kind: "scene", id: scene.id, title: scene.title, ci, si },
+        counts[scene.file] ?? 0,
+      )}
+    </div>
+  </li>
 {/snippet}
 
 <nav class="binder" aria-label="Manuscript">
@@ -452,7 +554,7 @@
       data-id={BOOK}
       tabindex={tabId === BOOK ? 0 : -1}
     >
-      <div class={["row book-row", { holds: activeId && !isOpen(BOOK) }]}>
+      <div class={["row book-row", { holds: activeChapter >= 0 && !isOpen(BOOK) }]}>
         {@render arrow(BOOK)}
         <span class="marker book"></span>
         {@render content({ kind: "book", id: BOOK, title: manifest.title }, bookWords)}
@@ -496,40 +598,45 @@
               {#if isOpen(chapter.id)}
                 <ul role="group">
                   {#each chapter.scenes as scene, si (scene.id)}
-                    <li
-                      role="treeitem"
-                      aria-selected={scene.id === activeId}
-                      aria-label="{scene.title}, {scene.status}"
-                      data-id={scene.id}
-                      tabindex={tabId === scene.id ? 0 : -1}
-                      class={{ dragging: drag?.kind === "scene" && drag.ci === ci && drag.si === si }}
-                      draggable={editingId === null}
-                      ondragstart={(e) => startDrag(e, { kind: "scene", ci, si })}
-                      ondragend={endDrag}
-                      ondragover={(e) => offer(e, { kind: "scene", ci, si: lowerHalf(e) ? si + 1 : si })}
-                    >
-                      <div
-                        class={[
-                          "row scene-row",
-                          {
-                            active: scene.id === activeId,
-                            blank: !counts[scene.file],
-                            "drop-before": sceneDropAt(ci, si),
-                            "drop-after": si === chapter.scenes.length - 1 && sceneDropAt(ci, si + 1),
-                          },
-                        ]}
-                      >
-                        <span class={["marker status", scene.status]} title={scene.status}></span>
-                        {@render content(
-                          { kind: "scene", id: scene.id, title: scene.title, ci, si },
-                          counts[scene.file] ?? 0,
-                        )}
-                      </div>
-                    </li>
+                    {@render sceneRow(scene, ci, si, si === chapter.scenes.length - 1)}
                   {/each}
                 </ul>
               {/if}
             </li>
+          {/each}
+        </ul>
+      {/if}
+    </li>
+
+    <li
+      class="sketches"
+      role="treeitem"
+      aria-selected="false"
+      aria-expanded={isOpen(SKETCHES)}
+      aria-label="Sketches, {manifest.sketches.length}"
+      data-id={SKETCHES}
+      tabindex={tabId === SKETCHES ? 0 : -1}
+      ondragover={(e) => chapterDragover(e, SKETCHES_AT)}
+    >
+      <div
+        class={[
+          "row chapter-row",
+          {
+            holds: sketchActive && !isOpen(SKETCHES),
+            "drop-after": (!isOpen(SKETCHES) || !manifest.sketches.length) && sceneDropAt(SKETCHES_AT, 0),
+          },
+        ]}
+        title="Scenes without a place in the book yet. They aren't counted or exported."
+      >
+        {@render arrow(SKETCHES)}
+        <span class="marker sketchbook"></span>
+        {@render content({ kind: "sketches", id: SKETCHES, title: "Sketches" }, manifest.sketches.length, "sketch")}
+      </div>
+
+      {#if isOpen(SKETCHES)}
+        <ul role="group">
+          {#each manifest.sketches as scene, si (scene.id)}
+            {@render sceneRow(scene, SKETCHES_AT, si, si === manifest.sketches.length - 1)}
           {/each}
         </ul>
       {/if}
@@ -674,6 +781,22 @@
     padding-left: 3.6rem;
   }
 
+  /* Beside the book, not in it. */
+  .sketches {
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .sketches .chapter-row {
+    padding-left: 0.6rem;
+    font-weight: 600;
+  }
+
+  .sketches .scene-row {
+    padding-left: 2.7rem;
+  }
+
   .row:hover {
     background: color-mix(in srgb, var(--fg) 6%, transparent);
   }
@@ -713,6 +836,11 @@
   .marker.book {
     border-radius: 1.5px;
     background: var(--accent);
+  }
+
+  .marker.sketchbook {
+    border: 1.5px dashed var(--fg-muted);
+    border-radius: 1.5px;
   }
 
   .marker.chapter {

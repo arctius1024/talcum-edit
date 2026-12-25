@@ -33,7 +33,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, sceneHeading, language }, backup: { folder, intervalMinutes }, export: { format, author, contact, titlePage, frontMatter, sceneBreak, sceneTitles, lineBreaks, smartQuotes, paper, excluded }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, sceneHeading, language }, backup: { folder, intervalMinutes }, export: { format, author, contact, titlePage, frontMatter, sceneBreak, sceneTitles, lineBreaks, smartQuotes, paper, excluded }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }], sketches: [scene] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   notes/<folder>/<Title>.md   notes, named by title (Characters, Places, Research, or any other folder)
   .trash/          deleted scenes and notes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
@@ -76,6 +76,7 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-24 | Findings quote the text instead of giving line numbers | Models are poor at positions. Quotes can be located, go stale visibly when the text changes, and expose invented findings. |
 | 2026-12-25 | Views are switched from a rail of icons; the status bar only has what concerns the open scene | Navigation was split between the binder's menu, which search and notes hid, and status bar toggles. |
 | 2026-12-25 | No parts or multiple books for now | Two levels are enough for current use; keeps the binder and scene headings simple. |
+| 2026-12-25 | Sketches are scenes in a `sketches` list in the manifest, with their text in `scenes/` | Giving a sketch a place in the book only changes the manifest, so its snapshots, review and details stay with it. The cost: a version of Talcum from before sketches drops the list when it saves (the files stay in `scenes/`). |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -417,6 +418,7 @@ Scene review (done):
 - [x] Draft progress by status
 - [x] Writing modes and save state in the status bar
 - [x] Writing statistics
+- [x] Sketches: scenes without a place in the book yet
 
 All but the first take what fits from `docs/mockup_main.png`. Left out: tabs and split
 view, a menu bar, storylines, and the mockup's colours and monospace labels.
@@ -478,6 +480,21 @@ Writing statistics (done):
   since the first recorded day if later. Needs a week of history.
 - **Words by status and by chapter**, from the current text.
 - From `.talcum/history.json`, so only words typed in Talcum.
+
+Sketches (done):
+
+- **What they are:** scenes, with details, snapshots and reviews, but no chapter.
+  Notes are about the book; a sketch may end up in it.
+- **In the binder**, a "Sketches" section below the book: one flat list in any order,
+  with the number of sketches.
+- **New sketch:** `Ctrl+Alt+K` from any view, or the binder's menus. Titled "Sketch 1" on.
+- **Into the book:** drag it into a chapter, "Move to chapter…" in its menu or below its
+  text, or "Pull from sketches" below a scene, which puts it right after that one.
+- **Out of the book:** "Move to sketches" in a scene's menu, or drag it there.
+- **Included in** search and replace, links, backups, the trash, and today's and session
+  words. **Not in** the book's total, draft progress, statistics by status and chapter,
+  export, corkboard or outline.
+- **Links** can name them in full: `[[Sketches/Sketch 1]]`. Moves go through `keepLinks`.
 
 ### Miscellaneous
 

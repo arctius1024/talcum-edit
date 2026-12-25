@@ -101,6 +101,20 @@ struct Manifest {
     #[serde(default)]
     export: export::ExportOptions,
     chapters: Vec<Chapter>,
+    /// Scenes without a place in the book yet: searched, linked and backed up
+    /// like the others, but not counted or exported.
+    #[serde(default)]
+    sketches: Vec<Scene>,
+}
+
+impl Manifest {
+    /// Every scene in manuscript order, then the sketches.
+    fn all_scenes(&self) -> impl Iterator<Item = &Scene> {
+        self.chapters
+            .iter()
+            .flat_map(|c| &c.scenes)
+            .chain(&self.sketches)
+    }
 }
 
 #[derive(Serialize)]
@@ -276,13 +290,14 @@ fn open_project(root: String) -> CmdResult<Project> {
                 title: "Chapter 1".into(),
                 scenes: vec![create_scene_file(root_path, "Scene 1")?],
             }],
+            sketches: Vec::new(),
         };
         write_manifest(root_path, &manifest)?;
         manifest
     };
 
     let mut word_counts = HashMap::new();
-    for scene in manifest.chapters.iter().flat_map(|c| &c.scenes) {
+    for scene in manifest.all_scenes() {
         // A missing scene file counts as empty; it is recreated on first save.
         let text = fs::read_to_string(scene_path(root_path, &scene.file)?).unwrap_or_default();
         word_counts.insert(scene.file.clone(), count_words(&text));

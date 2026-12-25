@@ -55,7 +55,9 @@ src/lib/links.ts            what [[links]] refer to, relinking after renames, ba
 src/lib/wikiLinks.ts        CodeMirror [[link]] highlighting, completion, opening
 src/lib/Backlinks.svelte    "Linked from" list, in notes and scene details
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
-src/lib/Binder.svelte       chapter/scene tree; pure UI, all mutations via callback props
+src/lib/Binder.svelte       book/chapter/scene tree; pure UI, all mutations via callback props
+src/lib/binder.ts           which parts of the tree are folded (localStorage, per project), short word counts
+src/lib/Menu.svelte         popup menu (binder rows, add, project menu)
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page
 src/lib/Planner.svelte      corkboard / outline of synopses, shown over the (still mounted) editor

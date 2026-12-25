@@ -6,6 +6,9 @@
   --accent: #9a5b2f;
   --border: #e0ddd4;
   --selection: #ead9c4;
+  /* Scene status dots; drafts are hollow. */
+  --status-revised: #c08a1e;
+  --status-final: #5a8f4b;
   --font-ui: system-ui, -apple-system, "Segoe UI", Cantarell, sans-serif;
   --font-prose: "iA Writer Quattro S", "Literata", "Source Serif 4", Georgia, serif;
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
@@ -28,6 +31,8 @@
   --accent: #d39a6a;
   --border: #36342f;
   --selection: #4a3e31;
+  --status-revised: #dcae45;
+  --status-final: #7fae6b;
   --diff-del: rgb(240 100 90 / 0.3);
   --diff-ins: rgb(100 200 120 / 0.28);
   --diff-del-line: rgb(240 100 90 / 0.08);

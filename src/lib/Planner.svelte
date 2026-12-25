@@ -401,13 +401,13 @@
   }
 
   .status.revised {
-    border-color: var(--accent);
-    background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
+    border-color: var(--status-revised);
+    background: var(--status-revised);
   }
 
   .status.final {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--status-final);
+    background: var(--status-final);
   }
 
   .open {

@@ -1,11 +1,15 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { Manifest } from "./api";
+  import type { Manifest } from "./api.ts";
+  import { BOOK, shortCount } from "./binder.ts";
+  import Menu, { type MenuItem } from "./Menu.svelte";
 
   let {
     manifest,
     activeId,
     counts,
+    folded,
+    onFold,
     onSelect,
     onAddScene,
     onAddChapter,
@@ -34,14 +38,17 @@
     manifest: Manifest;
     activeId: string | null;
     counts: Record<string, number>;
+    /** Ids of the folded chapters, and `BOOK` if the whole tree is. */
+    folded: string[];
+    onFold: (folded: string[]) => void;
     onSelect: (sceneId: string) => void;
     onAddScene: (ci: number) => void;
     onAddChapter: () => void;
     onRenameProject: (title: string) => void;
     onRenameChapter: (ci: number, title: string) => void;
     onRenameScene: (ci: number, si: number, title: string) => void;
-    onMoveChapter: (ci: number, delta: number) => void;
-    onMoveScene: (ci: number, si: number, delta: number) => void;
+    onMoveChapter: (ci: number, delta: number) => Promise<void>;
+    onMoveScene: (ci: number, si: number, delta: number) => Promise<void>;
     /** Moves chapter `from` to sit before chapter `to` (indices before the move; `to` may equal the count). */
     onDropChapter: (from: number, to: number) => void;
     /** Moves a scene to sit before scene `toSi` of chapter `toCi` (indices before the move; `toSi` may equal the count). */
@@ -62,52 +69,225 @@
     onShowShortcuts: () => void;
   } = $props();
 
-  let menuOpen = $state(false);
-  let menu = $state<HTMLElement>();
-  /** Viewport position of the open menu; fixed so the binder's scrolling doesn't clip it. */
-  let menuAt = $state({ top: 0, left: 0 });
+  let tree: HTMLElement;
 
-  function toggleMenu(e: MouseEvent) {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menuAt = { top: r.bottom + 4, left: r.left };
-    menuOpen = !menuOpen;
+  // ---- Tree -----------------------------------------------------------------
+
+  type Item = { id: string; title: string } & (
+    | { kind: "book" }
+    | { kind: "chapter"; ci: number }
+    | { kind: "scene"; ci: number; si: number }
+  );
+
+  /** A folded chapter a dragged scene is held over: open until the drag ends. */
+  let sprung = $state<string | null>(null);
+  const isOpen = (id: string) => !folded.includes(id) || id === sprung;
+
+  /** The rows on screen, top to bottom. */
+  const items = $derived.by(() => {
+    const rows: Item[] = [{ kind: "book", id: BOOK, title: manifest.title }];
+    if (!isOpen(BOOK)) return rows;
+    for (const [ci, { id, title, scenes }] of manifest.chapters.entries()) {
+      rows.push({ kind: "chapter", id, title, ci });
+      if (isOpen(id)) scenes.forEach((s, si) => rows.push({ kind: "scene", id: s.id, title: s.title, ci, si }));
+    }
+    return rows;
+  });
+
+  const activeChapter = $derived(manifest.chapters.findIndex((c) => c.scenes.some((s) => s.id === activeId)));
+  const allFolded = $derived(manifest.chapters.every((c) => folded.includes(c.id)));
+
+  /** The row last focused; Tab enters the tree there, or at the open scene. */
+  let focusedId = $state<string | null>(null);
+  const tabId = $derived(
+    [focusedId, activeId, manifest.chapters[activeChapter]?.id].find((id) => items.some((i) => i.id === id)) ?? BOOK,
+  );
+
+  function setOpen(id: string, open: boolean) {
+    if (open !== folded.includes(id)) return;
+    onFold(open ? folded.filter((f) => f !== id) : [...folded, id]);
   }
 
-  /** Closes the project menu, then runs `action`. */
-  function choose(action: () => void) {
-    menuOpen = false;
-    action();
+  /** Folds or opens every chapter, keeping the book itself open. */
+  function foldAll(fold: boolean) {
+    onFold(fold ? manifest.chapters.map((c) => c.id) : []);
   }
 
-  function onWindowPointerdown(e: PointerEvent) {
-    if (menuOpen && !menu?.contains(e.target as Node)) menuOpen = false;
+  const row = (id: string) => tree.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+
+  async function focusRow(id: string) {
+    await tick();
+    row(id)?.focus();
   }
 
-  function onWindowKeydown(e: KeyboardEvent) {
-    if (menuOpen && e.key === "Escape") menuOpen = false;
+  const itemAt = (target: EventTarget | null) => {
+    const id = (target as Element).closest<HTMLElement>("[data-id]")?.dataset.id;
+    return items.find((i) => i.id === id);
+  };
+
+  // Keep the open scene in sight, however it was opened.
+  $effect(() => {
+    if (activeId) row(activeId)?.firstElementChild?.scrollIntoView({ block: "nearest" });
+  });
+
+  function activate(item: Item) {
+    if (item.kind === "scene") onSelect(item.id);
+    else setOpen(item.id, !isOpen(item.id));
   }
 
-  // Id of the item being renamed ("project", a chapter id or a scene id).
+  function onTreeClick(e: MouseEvent) {
+    if ((e.target as Element).closest("input, button")) return;
+    const item = itemAt(e.target);
+    if (item) activate(item);
+  }
+
+  function onTreeDblclick(e: MouseEvent) {
+    const item = (e.target as Element).closest(".title") && itemAt(e.target);
+    if (item) startRename(item);
+  }
+
+  async function move(item: Item, delta: number) {
+    if (item.kind === "book") return;
+    if (item.kind === "chapter") await onMoveChapter(item.ci, delta);
+    else await onMoveScene(item.ci, item.si, delta);
+    await focusRow(item.id);
+  }
+
+  function remove(item: Item) {
+    if (item.kind === "chapter") onDeleteChapter(item.ci);
+    else if (item.kind === "scene") onDeleteScene(item.ci, item.si);
+  }
+
+  function onTreeKeydown(e: KeyboardEvent) {
+    // Only for the rows themselves, not a rename field or button in one.
+    if (!(e.target as Element).matches("[data-id]") || e.ctrlKey || e.metaKey) return;
+    const item = itemAt(e.target);
+    if (!item) return;
+    const at = items.indexOf(item);
+    const folds = item.kind !== "scene";
+    if (e.altKey) {
+      if (e.key === "ArrowUp") move(item, -1);
+      else if (e.key === "ArrowDown") move(item, 1);
+      else return;
+    } else if (e.key === "ArrowDown") focusRow(items[Math.min(at + 1, items.length - 1)].id);
+    else if (e.key === "ArrowUp") focusRow(items[Math.max(at - 1, 0)].id);
+    else if (e.key === "Home") focusRow(items[0].id);
+    else if (e.key === "End") focusRow(items[items.length - 1].id);
+    else if (e.key === "ArrowRight") {
+      if (folds && !isOpen(item.id)) setOpen(item.id, true);
+      else if (folds && items[at + 1]?.kind === (item.kind === "book" ? "chapter" : "scene")) focusRow(items[at + 1].id);
+    } else if (e.key === "ArrowLeft") {
+      if (folds && isOpen(item.id)) setOpen(item.id, false);
+      else if (item.kind === "chapter") focusRow(BOOK);
+      else if (item.kind === "scene") focusRow(manifest.chapters[item.ci].id);
+    } else if (e.key === "Enter" || e.key === " ") activate(item);
+    else if (e.key === "F2") startRename(item);
+    else if (e.key === "Delete") remove(item);
+    else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) openRowMenu(item);
+    else return;
+    e.preventDefault();
+  }
+
+  // ---- Menus ----------------------------------------------------------------
+
+  let menu = $state.raw<{ items: MenuItem[]; top: number; left: number; opener: HTMLElement | null } | null>(null);
+
+  /** Opens a menu below `button`, or closes it if it is the one showing. */
+  function toggleMenu(button: HTMLElement, menuItems: MenuItem[]) {
+    if (menu?.opener === button) {
+      menu = null;
+      return;
+    }
+    const r = button.getBoundingClientRect();
+    menu = { items: menuItems, top: r.bottom + 4, left: r.left, opener: button };
+  }
+
+  function openRowMenu(item: Item, at?: { top: number; left: number }) {
+    const opener = row(item.id);
+    const r = opener?.firstElementChild?.getBoundingClientRect();
+    menu = { items: rowMenu(item), top: at?.top ?? r?.bottom ?? 0, left: at?.left ?? (r?.left ?? 0) + 24, opener };
+  }
+
+  function onContextmenu(e: MouseEvent) {
+    if ((e.target as Element).closest("input")) return; // keep cut, copy and paste
+    e.preventDefault();
+    const item = itemAt(e.target);
+    if (item) openRowMenu(item, { top: e.clientY, left: e.clientX });
+  }
+
+  function rowMenu(item: Item): MenuItem[] {
+    const rename = { label: "Rename", keys: "F2", action: () => startRename(item) };
+    if (item.kind === "book") return [rename, { label: "New chapter", action: onAddChapter }];
+    const { chapters } = manifest;
+    const lastChapter = item.ci === chapters.length - 1;
+    const first = item.ci === 0 && (item.kind === "chapter" || item.si === 0);
+    const last = lastChapter && (item.kind === "chapter" || item.si === chapters[item.ci].scenes.length - 1);
+    return [
+      rename,
+      ...(item.kind === "chapter" ? [{ label: "New scene", action: () => onAddScene(item.ci) }] : []),
+      { label: "Move up", keys: "Alt+↑", separated: true, disabled: first, action: () => move(item, -1) },
+      { label: "Move down", keys: "Alt+↓", disabled: last, action: () => move(item, 1) },
+      { label: "Move to trash…", keys: "Del", separated: true, action: () => remove(item) },
+    ];
+  }
+
+  /** New scenes go to the open scene's chapter, else the last one. */
+  function addMenu(): MenuItem[] {
+    const ci = activeChapter >= 0 ? activeChapter : manifest.chapters.length - 1;
+    const chapter = manifest.chapters[ci];
+    return [
+      {
+        label: chapter ? `New scene in “${chapter.title}”` : "New scene",
+        disabled: !chapter,
+        action: () => onAddScene(ci),
+      },
+      { label: "New chapter", action: onAddChapter },
+    ];
+  }
+
+  const projectMenu = (): MenuItem[] => [
+    { label: "Open project…", keys: "Ctrl+O", action: onOpenProject },
+    { label: "Import markdown file…", keys: "Ctrl+Shift+O", action: onImport },
+    { label: "Import markdown folder…", action: onImportFolder },
+    { label: "Export manuscript…", keys: "Ctrl+Shift+E", action: onExport },
+    { label: "Search project…", keys: "Ctrl+Alt+F", separated: true, action: onSearch },
+    { label: "Corkboard", keys: "Ctrl+Alt+B", action: onShowCorkboard },
+    { label: "Outline", keys: "Ctrl+Alt+O", action: onShowOutline },
+    { label: "Notes", keys: "Ctrl+Alt+N", action: onShowNotes },
+    { label: "Trash…", separated: true, action: onShowTrash },
+    { label: "Backups…", action: onShowBackups },
+    { label: "Keyboard shortcuts", keys: "F1", separated: true, action: onShowShortcuts },
+    { label: "Close project", keys: "Ctrl+Shift+W", action: onCloseProject },
+  ];
+
+  // ---- Renaming ---------------------------------------------------------------
+
   let editingId = $state<string | null>(null);
   let draft = $state("");
 
-  async function startRename(id: string, current: string) {
-    editingId = id;
-    draft = current;
+  async function startRename(item: Item) {
+    editingId = item.id;
+    draft = item.title;
     await tick();
-    const input = document.querySelector<HTMLInputElement>(".binder input.rename");
-    input?.select();
+    tree.querySelector<HTMLInputElement>("input.rename")?.select();
   }
 
-  function commitRename(apply: (title: string) => void) {
+  function commitRename(item: Item) {
+    if (editingId !== item.id) return; // the field also blurs as it is removed
     const title = draft.trim();
     editingId = null;
-    if (title) apply(title);
+    if (!title || title === item.title) return;
+    if (item.kind === "book") onRenameProject(title);
+    else if (item.kind === "chapter") onRenameChapter(item.ci, title);
+    else onRenameScene(item.ci, item.si, title);
   }
 
-  function renameKeys(e: KeyboardEvent, apply: (title: string) => void) {
-    if (e.key === "Enter") commitRename(apply);
+  function renameKeys(e: KeyboardEvent, item: Item) {
+    if (e.key === "Enter") commitRename(item);
     else if (e.key === "Escape") editingId = null;
+    else return;
+    e.preventDefault();
+    focusRow(item.id);
   }
 
   // ---- Drag and drop --------------------------------------------------------
@@ -118,7 +298,6 @@
 
   let drag = $state<Drag | null>(null);
   let drop = $state<Drop | null>(null);
-  let nav: HTMLElement;
 
   function startDrag(e: DragEvent, d: Drag) {
     e.stopPropagation(); // a scene's dragstart would otherwise also start its chapter's
@@ -132,6 +311,24 @@
   function endDrag() {
     drag = null;
     drop = null;
+    unspring();
+  }
+
+  const SPRING_MS = 600;
+  let springTimer: ReturnType<typeof setTimeout> | undefined;
+  let springing: string | null = null;
+
+  /** Opens a folded chapter once a scene has been held over it for a moment. */
+  function spring(id: string) {
+    if (springing === id || isOpen(id)) return;
+    clearTimeout(springTimer);
+    springing = id;
+    springTimer = setTimeout(() => (sprung = id), SPRING_MS);
+  }
+
+  function unspring() {
+    clearTimeout(springTimer);
+    springing = sprung = null;
   }
 
   /** Whether the pointer is in the lower half of the element handling the event. */
@@ -158,7 +355,13 @@
   /** Chapter drags drop before/after the chapter; scene drags onto its header drop first in it. */
   function chapterDragover(e: DragEvent, ci: number) {
     if (drag?.kind === "chapter") offer(e, { kind: "chapter", ci: lowerHalf(e) ? ci + 1 : ci });
-    else if ((e.target as Element).closest(".chapter-row")) offer(e, { kind: "scene", ci, si: 0 });
+    else if ((e.target as Element).closest(".chapter-row")) {
+      offer(e, { kind: "scene", ci, si: 0 });
+      if (drag) spring(manifest.chapters[ci].id);
+    } else if (springing !== sprung) {
+      clearTimeout(springTimer); // moved on before it opened
+      springing = sprung;
+    }
   }
 
   function onDrop(e: DragEvent) {
@@ -166,12 +369,18 @@
     const d = drag;
     const t = drop;
     endDrag();
-    if (d?.kind === "scene" && t?.kind === "scene") onDropScene(d.ci, d.si, t.ci, t.si);
-    else if (d?.kind === "chapter" && t?.kind === "chapter") onDropChapter(d.ci, t.ci);
+    if (d?.kind === "scene" && t?.kind === "scene") {
+      setOpen(manifest.chapters[t.ci].id, true); // show where it went
+      onDropScene(d.ci, d.si, t.ci, t.si);
+    }
+    if (d?.kind === "chapter" && t?.kind === "chapter") onDropChapter(d.ci, t.ci);
   }
 
   function onDragleave(e: DragEvent) {
-    if (!nav.contains(e.relatedTarget as Node | null)) drop = null;
+    if (tree.contains(e.relatedTarget as Node | null)) return;
+    drop = null;
+    clearTimeout(springTimer);
+    springing = sprung;
   }
 
   const sceneDropAt = (ci: number, si: number) => drop?.kind === "scene" && drop.ci === ci && drop.si === si;
@@ -179,264 +388,377 @@
 
   const chapterWords = (ci: number) =>
     manifest.chapters[ci].scenes.reduce((sum, s) => sum + (counts[s.file] ?? 0), 0);
+
+  const bookWords = $derived(manifest.chapters.reduce((sum, _, ci) => sum + chapterWords(ci), 0));
+  const goalReached = $derived(manifest.wordGoal ? bookWords / manifest.wordGoal : 0);
 </script>
 
-{#snippet renamer(apply: (title: string) => void)}
-  <!-- svelte-ignore a11y_autofocus -->
-  <input
-    class="rename"
-    bind:value={draft}
-    autofocus
-    onkeydown={(e) => renameKeys(e, apply)}
-    onblur={() => commitRename(apply)}
-  />
+{#snippet content(item: Item, words: number)}
+  {#if editingId === item.id}
+    <!-- svelte-ignore a11y_autofocus -->
+    <input
+      class="rename"
+      aria-label="New title"
+      bind:value={draft}
+      autofocus
+      onkeydown={(e) => renameKeys(e, item)}
+      onblur={() => commitRename(item)}
+    />
+  {:else}
+    <span class="title" title={item.title}>{item.title}</span>
+    <span class="count" title="{words.toLocaleString()} words">{words ? shortCount(words) : ""}</span>
+    <button
+      class="more"
+      title="Actions"
+      aria-haspopup="menu"
+      tabindex="-1"
+      onclick={(e) => toggleMenu(e.currentTarget, rowMenu(item))}
+    >
+      ⋯
+    </button>
+  {/if}
 {/snippet}
 
-<svelte:window onpointerdown={onWindowPointerdown} onkeydown={onWindowKeydown} />
+{#snippet arrow(id: string)}
+  <svg class={["arrow", { open: isOpen(id) }]} viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5 7 5 3 8.5z" /></svg>
+{/snippet}
 
-<nav class="binder" bind:this={nav} ondrop={onDrop} ondragleave={onDragleave}>
+<nav class="binder" aria-label="Manuscript">
   <header>
-    {#if editingId === "project"}
-      {@render renamer(onRenameProject)}
-    {:else}
-      <h1 ondblclick={() => startRename("project", manifest.title)} title="Double-click to rename">
-        {manifest.title}
-      </h1>
-    {/if}
-    <div class="menu" bind:this={menu}>
-      <button
-        class="menu-toggle"
-        title="Project menu"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        onclick={toggleMenu}
-      >
-        ⋯
-      </button>
-      {#if menuOpen}
-        <div class="menu-items" role="menu" style:top="{menuAt.top}px" style:left="{menuAt.left}px">
-          <button role="menuitem" onclick={() => choose(onOpenProject)}>Open project… <kbd>Ctrl+O</kbd></button>
-          <button role="menuitem" onclick={() => choose(onImport)}>
-            Import markdown file… <kbd>Ctrl+Shift+O</kbd>
-          </button>
-          <button role="menuitem" onclick={() => choose(onImportFolder)}>Import markdown folder…</button>
-          <button role="menuitem" onclick={() => choose(onExport)}>Export manuscript… <kbd>Ctrl+Shift+E</kbd></button>
-          <button role="menuitem" onclick={() => choose(onSearch)}>Search project… <kbd>Ctrl+Alt+F</kbd></button>
-          <button role="menuitem" onclick={() => choose(onShowCorkboard)}>Corkboard <kbd>Ctrl+Alt+B</kbd></button>
-          <button role="menuitem" onclick={() => choose(onShowOutline)}>Outline <kbd>Ctrl+Alt+O</kbd></button>
-          <button role="menuitem" onclick={() => choose(onShowNotes)}>Notes <kbd>Ctrl+Alt+N</kbd></button>
-          <button role="menuitem" onclick={() => choose(onShowTrash)}>Trash…</button>
-          <button role="menuitem" onclick={() => choose(onShowBackups)}>Backups…</button>
-          <button role="menuitem" onclick={() => choose(onCloseProject)}>
-            Close project <kbd>Ctrl+Shift+W</kbd>
-          </button>
-          <button role="menuitem" onclick={() => choose(onShowShortcuts)}>Keyboard shortcuts <kbd>F1</kbd></button>
-        </div>
-      {/if}
-    </div>
+    <h2>Manuscript</h2>
+    <button
+      class="tool"
+      title="Add a scene or chapter"
+      aria-haspopup="menu"
+      onclick={(e) => toggleMenu(e.currentTarget, addMenu())}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+    </button>
+    <button
+      class="tool"
+      title={allFolded ? "Expand all chapters" : "Collapse all chapters"}
+      disabled={!manifest.chapters.length}
+      onclick={() => foldAll(!allFolded)}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d={allFolded ? "M4.5 6 8 2.5 11.5 6M4.5 10 8 13.5 11.5 10" : "M4.5 2.5 8 6l3.5-3.5M4.5 13.5 8 10l3.5 3.5"} />
+      </svg>
+    </button>
+    <button
+      class="tool"
+      title="Project menu"
+      aria-haspopup="menu"
+      onclick={(e) => toggleMenu(e.currentTarget, projectMenu())}
+    >
+      <svg class="dots" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" />
+      </svg>
+    </button>
   </header>
 
-  <ol class="chapters">
-    {#each manifest.chapters as chapter, ci (chapter.id)}
-      <li
-        class={[
-          "chapter",
-          {
-            dragging: drag?.kind === "chapter" && drag.ci === ci,
-            "drop-before": chapterDropAt(ci),
-            "drop-after": ci === manifest.chapters.length - 1 && chapterDropAt(ci + 1),
-          },
-        ]}
-        draggable={editingId === null}
-        ondragstart={(e) => startDrag(e, { kind: "chapter", ci })}
-        ondragend={endDrag}
-        ondragover={(e) => chapterDragover(e, ci)}
-      >
-        <div class={["row chapter-row", { "drop-after": chapter.scenes.length === 0 && sceneDropAt(ci, 0) }]}>
-          {#if editingId === chapter.id}
-            {@render renamer((t) => onRenameChapter(ci, t))}
-          {:else}
-            <span class="title" ondblclick={() => startRename(chapter.id, chapter.title)} role="heading" aria-level="2">
-              {chapter.title}
-            </span>
-            <span class="count">{chapterWords(ci).toLocaleString()}</span>
-            <span class="actions">
-              <button title="Move chapter up" onclick={() => onMoveChapter(ci, -1)}>▲</button>
-              <button title="Move chapter down" onclick={() => onMoveChapter(ci, 1)}>▼</button>
-              <button title="Add scene" onclick={() => onAddScene(ci)}>＋</button>
-              <button title="Delete chapter" onclick={() => onDeleteChapter(ci)}>✕</button>
-            </span>
-          {/if}
-        </div>
+  <ul
+    class="tree"
+    role="tree"
+    tabindex="-1"
+    aria-label="Manuscript"
+    bind:this={tree}
+    onclick={onTreeClick}
+    ondblclick={onTreeDblclick}
+    onkeydown={onTreeKeydown}
+    oncontextmenu={onContextmenu}
+    onfocusin={(e) => (focusedId = itemAt(e.target)?.id ?? focusedId)}
+    ondrop={onDrop}
+    ondragleave={onDragleave}
+  >
+    <li
+      role="treeitem"
+      aria-selected="false"
+      aria-expanded={isOpen(BOOK)}
+      aria-label={manifest.title}
+      data-id={BOOK}
+      tabindex={tabId === BOOK ? 0 : -1}
+    >
+      <div class={["row book-row", { holds: activeId && !isOpen(BOOK) }]}>
+        {@render arrow(BOOK)}
+        <span class="marker book"></span>
+        {@render content({ kind: "book", id: BOOK, title: manifest.title }, bookWords)}
+      </div>
 
-        <ol class="scenes">
-          {#each chapter.scenes as scene, si (scene.id)}
+      {#if isOpen(BOOK)}
+        <ul role="group">
+          {#each manifest.chapters as chapter, ci (chapter.id)}
             <li
-              class={{ dragging: drag?.kind === "scene" && drag.ci === ci && drag.si === si }}
+              role="treeitem"
+              aria-selected="false"
+              aria-expanded={isOpen(chapter.id)}
+              aria-label={chapter.title}
+              data-id={chapter.id}
+              tabindex={tabId === chapter.id ? 0 : -1}
+              class={{
+                dragging: drag?.kind === "chapter" && drag.ci === ci,
+                "drop-before": chapterDropAt(ci),
+                "drop-after": ci === manifest.chapters.length - 1 && chapterDropAt(ci + 1),
+              }}
               draggable={editingId === null}
-              ondragstart={(e) => startDrag(e, { kind: "scene", ci, si })}
+              ondragstart={(e) => startDrag(e, { kind: "chapter", ci })}
               ondragend={endDrag}
-              ondragover={(e) => offer(e, { kind: "scene", ci, si: lowerHalf(e) ? si + 1 : si })}
+              ondragover={(e) => chapterDragover(e, ci)}
             >
               <div
                 class={[
-                  "row scene-row",
+                  "row chapter-row",
                   {
-                    active: scene.id === activeId,
-                    "drop-before": sceneDropAt(ci, si),
-                    "drop-after": si === chapter.scenes.length - 1 && sceneDropAt(ci, si + 1),
+                    holds: ci === activeChapter && !isOpen(chapter.id),
+                    "drop-after": (!isOpen(chapter.id) || chapter.scenes.length === 0) && sceneDropAt(ci, 0),
                   },
                 ]}
               >
-                {#if editingId === scene.id}
-                  {@render renamer((t) => onRenameScene(ci, si, t))}
-                {:else}
-                  <span class={["status", scene.status]} title={scene.status}></span>
-                  <button
-                    class="title"
-                    onclick={() => onSelect(scene.id)}
-                    ondblclick={() => startRename(scene.id, scene.title)}
-                  >
-                    {scene.title}
-                  </button>
-                  <span class="count">{(counts[scene.file] ?? 0).toLocaleString()}</span>
-                  <span class="actions">
-                    <button title="Move scene up" onclick={() => onMoveScene(ci, si, -1)}>▲</button>
-                    <button title="Move scene down" onclick={() => onMoveScene(ci, si, 1)}>▼</button>
-                    <button title="Delete scene" onclick={() => onDeleteScene(ci, si)}>✕</button>
-                  </span>
-                {/if}
+                {@render arrow(chapter.id)}
+                <span class="marker chapter"></span>
+                {@render content({ kind: "chapter", id: chapter.id, title: chapter.title, ci }, chapterWords(ci))}
               </div>
+
+              {#if isOpen(chapter.id)}
+                <ul role="group">
+                  {#each chapter.scenes as scene, si (scene.id)}
+                    <li
+                      role="treeitem"
+                      aria-selected={scene.id === activeId}
+                      aria-label="{scene.title}, {scene.status}"
+                      data-id={scene.id}
+                      tabindex={tabId === scene.id ? 0 : -1}
+                      class={{ dragging: drag?.kind === "scene" && drag.ci === ci && drag.si === si }}
+                      draggable={editingId === null}
+                      ondragstart={(e) => startDrag(e, { kind: "scene", ci, si })}
+                      ondragend={endDrag}
+                      ondragover={(e) => offer(e, { kind: "scene", ci, si: lowerHalf(e) ? si + 1 : si })}
+                    >
+                      <div
+                        class={[
+                          "row scene-row",
+                          {
+                            active: scene.id === activeId,
+                            "drop-before": sceneDropAt(ci, si),
+                            "drop-after": si === chapter.scenes.length - 1 && sceneDropAt(ci, si + 1),
+                          },
+                        ]}
+                      >
+                        <span class={["marker status", scene.status]} title={scene.status}></span>
+                        {@render content(
+                          { kind: "scene", id: scene.id, title: scene.title, ci, si },
+                          counts[scene.file] ?? 0,
+                        )}
+                      </div>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
             </li>
           {/each}
-        </ol>
-      </li>
-    {/each}
-  </ol>
+        </ul>
+      {/if}
+    </li>
+  </ul>
 
-  <button class="add-chapter" onclick={onAddChapter}>＋ New chapter</button>
+  {#if manifest.wordGoal}
+    <section class="progress">
+      <h3>Draft progress</h3>
+      <div
+        class="track"
+        role="progressbar"
+        aria-label="Draft progress"
+        aria-valuenow={Math.min(Math.floor(goalReached * 100), 100)}
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <div class="fill" style:width="{Math.min(goalReached, 1) * 100}%"></div>
+      </div>
+      <p>
+        <span>{bookWords.toLocaleString()} / {manifest.wordGoal.toLocaleString()}</span>
+        <span>{Math.floor(goalReached * 100)}%</span>
+      </p>
+    </section>
+  {/if}
 </nav>
+
+{#if menu}
+  {#key menu}
+    <Menu {...menu} onClose={() => (menu = null)} />
+  {/key}
+{/if}
 
 <style>
   .binder {
+    display: flex;
+    flex-direction: column;
     height: 100%;
-    overflow-y: auto;
+    min-height: 0;
     background: var(--bg-panel);
     border-right: 1px solid var(--border);
-    padding: 1rem 0.5rem;
     user-select: none;
   }
 
   header {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0 0.25rem 0.75rem 0.5rem;
+    gap: 0.15rem;
+    padding: 0.5rem 0.4rem 0.5rem 0.8rem;
+    border-bottom: 1px solid var(--border);
   }
 
-  header h1 {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .menu {
-    position: relative;
-  }
-
-  .menu-toggle {
-    padding: 0 0.35rem;
-    border-radius: 3px;
+  h2,
+  h3 {
+    margin: 0;
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
     color: var(--fg-muted);
-    font-size: 1rem;
-    line-height: 1.4;
   }
 
-  .menu-toggle:hover,
-  .menu-toggle[aria-expanded="true"] {
+  h2 {
+    flex: 1;
+  }
+
+  .tool {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    padding: 0;
+    border-radius: 4px;
+    color: var(--fg-muted);
+  }
+
+  .tool:hover:not(:disabled) {
     color: var(--fg);
     background: color-mix(in srgb, var(--fg) 8%, transparent);
   }
 
-  .menu-items {
-    position: fixed;
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    min-width: 15rem;
-    padding: 0.25rem;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
-  }
-
-  .menu-items button {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.35rem 0.5rem;
-    border-radius: 4px;
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .menu-items button:hover {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-  }
-
-  kbd {
-    font: inherit;
-    font-size: 0.75rem;
-    color: var(--fg-muted);
-  }
-
-  h1 {
-    font-size: 1.05rem;
-    font-weight: 600;
-    margin: 0;
+  .tool:disabled {
+    opacity: 0.4;
     cursor: default;
   }
 
-  ol {
+  .tool svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+  }
+
+  .tool svg.dots {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  ul {
     list-style: none;
     margin: 0;
     padding: 0;
   }
 
-  .chapter {
-    margin-bottom: 0.75rem;
+  .tree {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.4rem 0;
+    outline: none;
+  }
+
+  li {
+    outline: none;
+  }
+
+  li:focus-visible > .row {
+    outline: 1.5px solid var(--accent);
+    outline-offset: -1.5px;
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.2rem 0.5rem;
-    border-radius: 4px;
-    min-height: 1.9rem;
+    gap: 0.45rem;
+    height: 1.85rem;
+    padding-right: 0.6rem;
+    cursor: pointer;
   }
 
-  .chapter-row .title {
+  .book-row {
+    padding-left: 0.6rem;
     font-weight: 600;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--fg-muted);
   }
 
+  .chapter-row {
+    padding-left: 1.5rem;
+  }
+
+  /* Its dot lines up with the chapter titles. */
   .scene-row {
-    padding-left: 1.1rem;
+    padding-left: 3.6rem;
   }
 
-  .scene-row:hover {
+  .row:hover {
     background: color-mix(in srgb, var(--fg) 6%, transparent);
   }
 
   .scene-row.active {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  /* Marks the open scene, or the folded row it is in. */
+  .scene-row.active::before,
+  .holds::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 2px;
+    background: var(--accent);
+  }
+
+  .arrow {
+    flex: none;
+    width: 0.6rem;
+    height: 0.6rem;
+    fill: var(--fg-muted);
+    transition: transform 0.1s;
+  }
+
+  .arrow.open {
+    transform: rotate(90deg);
+  }
+
+  .marker {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+  }
+
+  .marker.book {
+    border-radius: 1.5px;
+    background: var(--accent);
+  }
+
+  .marker.chapter {
+    border-radius: 1.5px;
+    background: color-mix(in srgb, var(--fg-muted) 65%, transparent);
+  }
+
+  .marker.status {
+    border-radius: 50%;
+    border: 1.5px solid var(--fg-muted);
+  }
+
+  .marker.revised {
+    border-color: var(--status-revised);
+    background: var(--status-revised);
+  }
+
+  .marker.final {
+    border-color: var(--status-final);
+    background: var(--status-final);
   }
 
   .title {
@@ -445,27 +767,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-align: left;
-    padding: 0;
   }
 
-  .status {
-    flex: none;
-    width: 0.45rem;
-    height: 0.45rem;
-    margin-right: 0.2rem;
-    border-radius: 50%;
-    border: 1.5px solid var(--fg-muted);
+  .count {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
   }
 
-  .status.revised {
-    border-color: var(--accent);
-    background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
+  .more {
+    display: none;
+    padding: 0 0.3rem;
+    border-radius: 3px;
+    line-height: 1.3;
+    color: var(--fg-muted);
   }
 
-  .status.final {
-    border-color: var(--accent);
-    background: var(--accent);
+  .more:hover {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 10%, transparent);
+  }
+
+  .row:hover .more {
+    display: block;
+  }
+
+  .row:hover .count {
+    display: none;
   }
 
   .dragging {
@@ -480,36 +809,6 @@
     box-shadow: inset 0 -2px 0 var(--accent);
   }
 
-  .count {
-    font-size: 0.75rem;
-    color: var(--fg-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .actions {
-    display: none;
-  }
-
-  .row:hover .actions {
-    display: flex;
-  }
-
-  .row:hover .count {
-    display: none;
-  }
-
-  .actions button {
-    font-size: 0.7rem;
-    color: var(--fg-muted);
-    padding: 0.1rem 0.25rem;
-    border-radius: 3px;
-  }
-
-  .actions button:hover {
-    color: var(--fg);
-    background: color-mix(in srgb, var(--fg) 10%, transparent);
-  }
-
   input.rename {
     flex: 1;
     min-width: 0;
@@ -519,16 +818,30 @@
     padding: 0.1rem 0.3rem;
   }
 
-  .add-chapter {
-    width: 100%;
-    text-align: left;
-    padding: 0.4rem 0.5rem;
-    color: var(--fg-muted);
-    border-radius: 4px;
+  .progress {
+    flex: none;
+    padding: 0.7rem 0.8rem;
   }
 
-  .add-chapter:hover {
-    color: var(--fg);
-    background: color-mix(in srgb, var(--fg) 6%, transparent);
+  .track {
+    height: 4px;
+    margin: 0.45rem 0 0.35rem;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .fill {
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .progress p {
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
   }
 </style>

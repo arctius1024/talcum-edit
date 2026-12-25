@@ -10,7 +10,8 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 
 ## Features (so far)
 
-- Chapter / scene binder with rename, reorder, and trash; a trash browser (project menu → Trash…)
+- Binder: the book, its chapters and scenes as a collapsible tree with word counts, scene status and
+  progress towards the project goal; rename, reorder (drag, or right-click for a menu), and trash; a trash browser (project menu → Trash…)
   puts deleted scenes back where they were
 - Autosave with atomic writes
 - Scene, chapter, project, and session word counts
@@ -51,6 +52,9 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Alt+I` | Toggle scene details (status, POV, tags, synopsis) |
 | `Ctrl+Alt+F` | Search and replace in the whole project |
 | `Ctrl+,` | Project settings (theme, font, size, line width) |
+| `↑` / `↓`, `→` / `←` | In the binder: move between rows, expand or collapse |
+| `Enter`, `F2`, `Delete` | In the binder: open, rename, move to the trash |
+| `Alt+↑` / `Alt+↓` | In the binder: move the scene or chapter |
 | `Ctrl+F` | Find / replace in scene |
 | `Ctrl+Enter` / `Ctrl+click` | Open the `[[link]]` |
 

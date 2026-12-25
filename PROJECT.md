@@ -69,6 +69,7 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-24 | Renames rewrite links; in scenes the shown text is kept (`[[Mara]]` → `[[Mara Berg\|Mara]]`) | Renaming a note must not change the prose. To change the name in the text as well, use project-wide replace. |
 | 2026-12-24 | Export runs the installed Pandoc rather than bundling it or writing DOCX/EPUB ourselves | Pandoc handles footnotes, tables and valid EPUB packaging; bundling adds over 100 MB. Markdown export needs nothing installed. Revisit for Flatpak, where system programs aren't reachable. |
 | 2026-12-24 | PDF is the exported DOCX converted by LibreOffice, not Pandoc with a LaTeX engine | One definition of manuscript format, so PDF and DOCX match; LibreOffice is far more common on writers' machines than LaTeX. |
+| 2026-12-24 | Binder is a book → chapter → scene tree; folds are kept in `localStorage`, not the project | Folding is a view preference, so it shouldn't change project files or show up in diffs. Row actions moved from hover buttons to a menu and keys, leaving room for more. Structure follows `docs/mockup_main.png`; colours stay with the themes. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -372,6 +373,12 @@ Import (done, extending Phase 1.5):
   from a leading heading, front matter or the file name without its sorting
   number. Hidden files and symlinks are ignored, other files counted.
 - The word check, untouched source and empty target apply as before.
+
+### UI refinement
+
+- [x] Binder as a collapsible tree (book, chapters, scenes), with row menus,
+  keyboard navigation and draft progress
+- [ ] Rest of the interface, taking what fits from `docs/mockup_main.png`
 
 ### Phase 5 — Distribution
 

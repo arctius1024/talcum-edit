@@ -1,7 +1,7 @@
 /**
  * Every keyboard shortcut, in one place: the page dispatches app shortcuts
- * through `matchShortcut`, and the F1 dialog lists this table. Editor entries
- * (no `id`) are handled by CodeMirror and listed for reference only.
+ * through `matchShortcut`, and the F1 dialog lists this table. Entries
+ * without an `id` are handled by CodeMirror or the binder and listed for reference only.
  */
 
 export type ShortcutId =
@@ -27,7 +27,7 @@ export interface Shortcut {
   id?: ShortcutId;
   keys: string;
   description: string;
-  group: "Project" | "View" | "Editor" | "Help";
+  group: "Project" | "View" | "Binder" | "Editor" | "Help";
   matches?: (e: KeyboardEvent) => boolean;
 }
 
@@ -140,6 +140,13 @@ export const SHORTCUTS: Shortcut[] = [
     group: "View",
     matches: ctrl("f", { shift: true }),
   },
+
+  { keys: "↑ / ↓", description: "Previous or next row", group: "Binder" },
+  { keys: "→ / ←", description: "Expand or collapse a chapter", group: "Binder" },
+  { keys: "Enter", description: "Open the scene", group: "Binder" },
+  { keys: "F2", description: "Rename", group: "Binder" },
+  { keys: "Alt+↑ / Alt+↓", description: "Move the scene or chapter", group: "Binder" },
+  { keys: "Delete", description: "Move to the trash", group: "Binder" },
 
   { keys: "Ctrl+F", description: "Find and replace in the scene", group: "Editor" },
   { keys: "Ctrl+G / F3", description: "Next match (add Shift for previous)", group: "Editor" },

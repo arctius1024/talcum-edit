@@ -17,6 +17,7 @@
   import BackupDialog from "#lib/BackupDialog.svelte";
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
+  import { BOOK, loadFolded, saveFolded } from "#lib/binder.ts";
   import { backupName, backupTime } from "#lib/backups.ts";
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
   import { formatTime, isLargeDeletion } from "#lib/snapshots.ts";
@@ -46,6 +47,8 @@
   let historyError = $state("");
   let today = $state(localDate());
   let showBinder = $state(true);
+  /** Folded parts of the binder tree; see `binder.ts`. */
+  let folded = $state.raw<string[]>([]);
   let typewriter = $state(false);
   let focusMode = $state(false);
   let showGoals = $state(false);
@@ -838,6 +841,7 @@
     root = project.root;
     manifest = project.manifest;
     counts = project.wordCounts;
+    folded = loadFolded(project.root);
     sessionWords = 0;
     sessionSnapshots = new Set();
     snapshotText = null;
@@ -869,7 +873,7 @@
     editor?.reset();
     const first = project.manifest.chapters.flatMap((c) => c.scenes)[0];
     if (first) {
-      await selectScene(first.id);
+      await selectScene(first.id, false); // leave the binder folded as it was
       await tick(); // the editor was hidden until now, so it couldn't take focus
       focusEditor();
     }
@@ -930,8 +934,10 @@
   /** Numbers scene selections, so a slow one can't override a newer one. */
   let selection = 0;
 
-  async function selectScene(id: string) {
+  /** Opens a scene in the editor, unfolding its chapter in the binder unless `reveal` is off. */
+  async function selectScene(id: string, reveal = true) {
     const current = ++selection;
+    if (reveal) revealScene(id);
     if (!root || id === activeId) return;
     await flush();
     const found = findScene(id);
@@ -972,6 +978,18 @@
   }
 
   // ---- Binder operations ----------------------------------------------------
+
+  function setFolded(ids: string[]) {
+    folded = ids;
+    if (root && manifest) saveFolded(root, ids, manifest);
+  }
+
+  function revealScene(id: string) {
+    const chapterId = findScene(id)?.chapter.id;
+    if (folded.includes(BOOK) || (chapterId && folded.includes(chapterId))) {
+      setFolded(folded.filter((f) => f !== BOOK && f !== chapterId));
+    }
+  }
 
   async function addScene(ci: number) {
     if (!root || !manifest) return;
@@ -1064,6 +1082,7 @@
     await keepLinks(async () => {
       const [scene] = chapters[ci].scenes.splice(si, 1);
       chapters[tci].scenes.splice(tsi, 0, scene);
+      revealScene(scene.id);
       await persistManifest();
     });
   }
@@ -1299,6 +1318,8 @@
         {manifest}
         {activeId}
         {counts}
+        {folded}
+        onFold={setFolded}
         onSelect={openScene}
         onAddScene={addScene}
         onAddChapter={addChapter}

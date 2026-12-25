@@ -1,6 +1,6 @@
 /** Which parts of the binder tree are folded, remembered on this computer, and its word counts. */
 
-import type { Manifest } from "./api.ts";
+import type { Chapter, Manifest, SceneStatus } from "./api.ts";
 
 /** Stands for the book, the root of the tree, among chapter and scene ids. */
 export const BOOK = "book";
@@ -48,4 +48,18 @@ export function renumbered(titles: string[]): string[] {
       return chapter + (old.startsWith("0") ? number.padStart(old.length, "0") : number); // "Chapter 01"
     }),
   );
+}
+
+/** The status of a chapter's least finished scene, or null if it has no scenes. */
+export function chapterStatus({ scenes }: Chapter): SceneStatus | null {
+  if (!scenes.length) return null;
+  const has = (status: SceneStatus) => scenes.some((s) => s.status === status);
+  return has("draft") ? "draft" : has("revised") ? "revised" : "final";
+}
+
+/** The manuscript's words by the status of the scene they are in. */
+export function wordsByStatus(chapters: Chapter[], counts: Record<string, number>): Record<SceneStatus, number> {
+  const words = { draft: 0, revised: 0, final: 0 };
+  for (const scene of chapters.flatMap((c) => c.scenes)) words[scene.status] += counts[scene.file] ?? 0;
+  return words;
 }

@@ -83,6 +83,10 @@
   let noteList = $state<api.Notes>({ folders: [], notes: [] });
   /** Every `[[link]]` in the project; only kept up to date while notes or scene details are on screen. */
   let links = $state.raw<api.SceneMatches[]>([]);
+  /** Of the manifest: titles, order, scene details and settings. */
+  let manifestSave = $state<SaveState>({ status: "saved", error: "" });
+  /** When something was last saved, in unix ms. */
+  let savedAt = $state<number | null>(null);
   let noteSave = $state<SaveState>({ status: "saved", error: "" });
   let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
   let searchPanel = $state<ReturnType<typeof SearchPanel>>();
@@ -125,11 +129,19 @@
   /** Fraction of `goal` reached, clamped to 0..1. */
   const progress = (value: number, goal: number) => Math.min(Math.max(value, 0) / goal, 1);
   const active = $derived(findScene(activeId));
-  /** The save indicator: the notes' state while they are shown, but an error anywhere always shows. */
-  const shownSave = $derived.by((): SaveState => {
-    const scene = { status: saveStatus, error: saveError };
-    const [first, second] = plan === "notes" ? [noteSave, scene] : [scene, noteSave];
-    return second.status === "error" ? second : first;
+  /** The save indicator: an error anywhere shows first, then anything not saved yet. */
+  const shownSave = $derived.by(() => {
+    const all: SaveState[] = [{ status: saveStatus, error: saveError }, noteSave, manifestSave];
+    const failed = all.find((s) => s.status === "error");
+    if (failed) return { status: "error", label: "Not saved", hint: failed.error };
+    if (all.some((s) => s.status !== "saved")) return { status: "saving", label: "Saving…", hint: "Saving your changes" };
+    const backup = !manifest?.backup.folder
+      ? "Backups are off."
+      : backupError
+        ? "The last backup failed."
+        : backupStatus;
+    const saved = savedAt ? `Last saved at ${formatTime(savedAt)}.` : "Everything is saved.";
+    return { status: "saved", label: "Saved", hint: `${saved} ${backup}`.trim() };
   });
   const allScenes = $derived(manifest?.chapters.flatMap((c) => c.scenes) ?? []);
   /** What links can point to: notes first, then scenes in manuscript order. */
@@ -203,6 +215,7 @@
     try {
       await api.writeScene(p.root, p.file, p.text);
       contentRevision++;
+      savedAt = Date.now();
       if (!pending) saveStatus = "saved";
     } catch (e) {
       if (api.isConflict(e)) return resolveConflict(p);
@@ -829,6 +842,7 @@
   /** Debounced manifest save, for edits made while typing (e.g. a synopsis). */
   function scheduleManifestSave() {
     manifestDirty = true;
+    manifestSave = { status: "pending", error: "" };
     clearTimeout(manifestTimer);
     manifestTimer = setTimeout(flushManifest, SAVE_DELAY_MS);
   }
@@ -871,10 +885,14 @@
     clearTimeout(manifestTimer);
     manifestDirty = false;
     if (!root || !manifest) return;
+    manifestSave = { status: "saving", error: "" };
     try {
       await api.saveManifest(root, $state.snapshot(manifest));
       contentRevision++;
+      savedAt = Date.now();
+      manifestSave = { status: manifestDirty ? "pending" : "saved", error: "" };
     } catch (e) {
+      manifestSave = { status: "error", error: String(e) };
       await message(String(e), { title: "Could not save project", kind: "error" });
     }
   }
@@ -971,7 +989,8 @@
     exportPaths = {};
     plan = null;
     notesMounted = false;
-    noteSave = { status: "saved", error: "" };
+    noteSave = manifestSave = { status: "saved", error: "" };
+    savedAt = null;
     backupError = backupStatus = "";
     lastReplace = null;
     localStorage.setItem(LAST_PROJECT_KEY, project.root);
@@ -1351,7 +1370,10 @@
     import: chooseImport,
     export: () => (showExport ? !exporting && (showExport = false) : openExport()),
     close: closeProject,
-    save: flush,
+    save: () => {
+      if (manifestSave.status === "error") manifestDirty = true; // try again
+      flush();
+    },
     snapshot: takeSnapshot,
     snapshots: toggleSnapshots,
     search: openSearch,
@@ -1562,7 +1584,9 @@
             onOpenAt={openMatch}
             onSaveState={(state) => {
               noteSave = state;
-              if (state.status === "saved") contentRevision++;
+              if (state.status !== "saved") return;
+              contentRevision++;
+              savedAt = Date.now();
             }}
             onNotify={notify}
             onClose={closePlan}
@@ -1673,8 +1697,28 @@
           />
         {/if}
       </span>
-      {#if typewriter}<span>typewriter</span>{/if}
-      {#if focusMode}<span title="Focus mode (Ctrl+Shift+F)">focus</span>{/if}
+      <button
+        class={["toggle", { on: typewriter }]}
+        aria-pressed={typewriter}
+        title="Typewriter mode: keep the cursor line centred (Ctrl+Shift+T)"
+        onclick={() => {
+          typewriter = !typewriter;
+          focusEditor();
+        }}
+      >
+        typewriter
+      </button>
+      <button
+        class={["toggle", { on: focusMode }]}
+        aria-pressed={focusMode}
+        title="Focus mode: dim all but the current {manifest.settings.focusUnit} (Ctrl+Shift+F)"
+        onclick={() => {
+          focusMode = !focusMode;
+          focusEditor();
+        }}
+      >
+        focus
+      </button>
       {#if plan !== "notes"}
         <button
           class={["toggle", { on: showInspector && sideTab === "details" }]}
@@ -1700,7 +1744,7 @@
           snapshots
         </button>
       {/if}
-      <span class="save {shownSave.status}" title={shownSave.status === "error" ? shownSave.error : shownSave.status}>●</span>
+      <span class={["save", shownSave.status]} title={shownSave.hint}><span class="dot">●</span> {shownSave.label}</span>
     </footer>
   </div>
   {#if snapshotText !== null && active}
@@ -1907,6 +1951,11 @@
     white-space: nowrap;
   }
 
+  .status > :not(.goal-anchor),
+  .stat {
+    white-space: nowrap;
+  }
+
   .goal-anchor {
     position: relative;
   }
@@ -1969,11 +2018,15 @@
     color: #c0392b;
   }
 
-  .save.saved {
+  /* Wide enough for every label, so the bar doesn't shift while typing. */
+  .save {
+    min-width: 4.6rem;
+  }
+
+  .save.saved .dot {
     color: #6a9a5b;
   }
-  .save.pending,
-  .save.saving {
+  .save.saving .dot {
     color: #c9a227;
   }
   .save.error {

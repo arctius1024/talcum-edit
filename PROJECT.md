@@ -414,8 +414,11 @@ Scene review (done):
 - [x] Activity rail on the left edge, for switching views
 - [x] Scene heading on the page
 - [x] Scene details in sections, with the characters and places linked from the scene
+- [x] Draft progress by status
+- [x] Writing modes and save state in the status bar
+- [ ] Writing statistics
 
-The last three take what fits from `docs/mockup_main.png`. Left out: tabs and split
+All but the first take what fits from `docs/mockup_main.png`. Left out: tabs and split
 view, a menu bar, storylines, and the mockup's colours and monospace labels.
 
 Activity rail (done):
@@ -449,6 +452,28 @@ Scene details in sections (done):
   opens it. Only `[[links]]` count, so there is no new manifest field.
 - **Point of view:** "Open note" appears if a character note has that title.
 - The lists follow the saved text, so a new link shows up after the autosave.
+
+Draft progress by status (done):
+
+- **Progress bar** divided into final, revised and draft words, in the binder's
+  status colours; the counts are in its tooltip.
+- **Chapter markers** take the status of the chapter's least finished scene.
+- **Scenes with no text** are in italics.
+
+Status bar (done):
+
+- **Typewriter and focus** are toggles there, as well as shortcuts.
+- **Save state** in words: "Saved", "Saving…" (from the first unsaved change) or
+  "Not saved". It covers scenes, notes and the manifest. The tooltip has the
+  time of the last save and the state of backups, or the error.
+- After a failed manifest save, `Ctrl+S` tries again.
+
+Writing statistics (planned):
+
+- A view in the rail: words per day over recent weeks against the daily goal,
+  best day and average, words by status and by chapter.
+- Estimated finish date for the project goal, from the average of the last 30 days.
+- From `.talcum/history.json`, so only words typed in Talcum.
 
 ### Miscellaneous
 

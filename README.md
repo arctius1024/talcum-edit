@@ -11,7 +11,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 ## Features (so far)
 
 - Binder: the book, its chapters and scenes as a collapsible tree with word counts, scene status and
-  progress towards the project goal; rename, reorder (drag, or right-click for a menu), trash, and
+  progress towards the project goal, divided into draft, revised and final words; rename, reorder (drag, or right-click for a menu), trash, and
   renumber chapters to match their order; a trash browser (project menu → Trash…)
   puts deleted scenes back where they were
 - Buttons along the left edge for the manuscript, corkboard, outline, notes and search, with the project menu,

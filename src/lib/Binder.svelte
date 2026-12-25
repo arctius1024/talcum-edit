@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { Manifest } from "./api.ts";
-  import { BOOK, renumbered, shortCount } from "./binder.ts";
+  import { BOOK, chapterStatus, renumbered, shortCount, wordsByStatus } from "./binder.ts";
   import Menu, { type MenuItem } from "./Menu.svelte";
 
   let {
@@ -363,6 +363,18 @@
 
   const bookWords = $derived(manifest.chapters.reduce((sum, _, ci) => sum + chapterWords(ci), 0));
   const goalReached = $derived(manifest.wordGoal ? bookWords / manifest.wordGoal : 0);
+
+  /** The progress bar's parts, most finished first; past the goal, they share the whole bar. */
+  const progress = $derived.by(() => {
+    const words = wordsByStatus(manifest.chapters, counts);
+    const whole = Math.max(manifest.wordGoal ?? 0, bookWords, 1);
+    return (["final", "revised", "draft"] as const).map((status) => ({
+      status,
+      words: words[status],
+      width: (words[status] / whole) * 100,
+    }));
+  });
+  const progressText = $derived(progress.map((p) => `${p.words.toLocaleString()} ${p.status}`).join(" · "));
 </script>
 
 {#snippet content(item: Item, words: number)}
@@ -449,11 +461,12 @@
       {#if isOpen(BOOK)}
         <ul role="group">
           {#each manifest.chapters as chapter, ci (chapter.id)}
+            {const status = $derived(chapterStatus(chapter))}
             <li
               role="treeitem"
               aria-selected="false"
               aria-expanded={isOpen(chapter.id)}
-              aria-label={chapter.title}
+              aria-label={status ? `${chapter.title}, ${status}` : chapter.title}
               data-id={chapter.id}
               tabindex={tabId === chapter.id ? 0 : -1}
               class={{
@@ -476,7 +489,7 @@
                 ]}
               >
                 {@render arrow(chapter.id)}
-                <span class="marker chapter"></span>
+                <span class={["marker chapter", status]} title={status}></span>
                 {@render content({ kind: "chapter", id: chapter.id, title: chapter.title, ci }, chapterWords(ci))}
               </div>
 
@@ -500,6 +513,7 @@
                           "row scene-row",
                           {
                             active: scene.id === activeId,
+                            blank: !counts[scene.file],
                             "drop-before": sceneDropAt(ci, si),
                             "drop-after": si === chapter.scenes.length - 1 && sceneDropAt(ci, si + 1),
                           },
@@ -523,7 +537,7 @@
   </ul>
 
   {#if manifest.wordGoal}
-    <section class="progress">
+    <section class="progress" title="Words: {progressText}">
       <h3>Draft progress</h3>
       <div
         class="track"
@@ -532,8 +546,11 @@
         aria-valuenow={Math.min(Math.floor(goalReached * 100), 100)}
         aria-valuemin="0"
         aria-valuemax="100"
+        aria-valuetext="{Math.floor(goalReached * 100)}%: {progressText}"
       >
-        <div class="fill" style:width="{Math.min(goalReached, 1) * 100}%"></div>
+        {#each progress as { status, width } (status)}
+          <div class={status} style:width="{width}%"></div>
+        {/each}
       </div>
       <p>
         <span>{bookWords.toLocaleString()} / {manifest.wordGoal.toLocaleString()}</span>
@@ -726,6 +743,12 @@
     white-space: nowrap;
   }
 
+  /* Scenes with no text yet. */
+  .blank .title {
+    font-style: italic;
+    color: var(--fg-muted);
+  }
+
   .count {
     font-size: 0.75rem;
     font-weight: 400;
@@ -781,6 +804,7 @@
   }
 
   .track {
+    display: flex;
     height: 4px;
     margin: 0.45rem 0 0.35rem;
     border-radius: 2px;
@@ -788,9 +812,16 @@
     overflow: hidden;
   }
 
-  .fill {
-    height: 100%;
-    background: var(--accent);
+  .track .draft {
+    background: color-mix(in srgb, var(--fg-muted) 65%, transparent);
+  }
+
+  .track .revised {
+    background: var(--status-revised);
+  }
+
+  .track .final {
+    background: var(--status-final);
   }
 
   .progress p {

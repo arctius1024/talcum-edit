@@ -224,7 +224,12 @@
     const { doc } = view.state;
     const start = doc.line(Math.min(line, doc.lines));
     const from = Math.min(start.from + column, start.to);
-    const to = Math.min(from + length, start.to);
+    select(from, Math.min(from + length, start.to));
+  }
+
+  /** Selects a range of the open scene, scrolled to the middle. */
+  export function select(from: number, to: number) {
+    if (!view) return;
     view.dispatch({
       selection: { anchor: from, head: to },
       effects: EditorView.scrollIntoView(from, { y: "center" }),

@@ -20,6 +20,7 @@ export type ShortcutId =
   | "notes"
   | "binder"
   | "inspector"
+  | "review"
   | "typewriter"
   | "focus";
 
@@ -125,6 +126,13 @@ export const SHORTCUTS: Shortcut[] = [
     description: "Show or hide scene details (status, POV, tags, synopsis)",
     group: "View",
     matches: ctrl("i", { alt: true, code: "KeyI" }),
+  },
+  {
+    id: "review",
+    keys: "Ctrl+Alt+R",
+    description: "Show or hide the AI review of the scene",
+    group: "View",
+    matches: ctrl("r", { alt: true, code: "KeyR" }),
   },
   {
     id: "typewriter",

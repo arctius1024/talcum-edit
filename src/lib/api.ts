@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export const SCENE_STATUSES = ["draft", "revised", "final"] as const;
@@ -457,3 +457,89 @@ export const readSnapshot = (root: string, file: string, id: string) =>
 /** Moves a snapshot to the project's `.trash/`. */
 export const trashSnapshot = (root: string, file: string, id: string) =>
   invoke<void>("trash_snapshot", { root, file, id });
+
+/** The AI endpoint, stored for the app rather than the project. */
+export interface AiConfig {
+  /** Base address including the version, e.g. `http://localhost:11434/v1`; empty when AI review is off. */
+  url: string;
+  model: string;
+  /** Tokens the model can handle, prompt and reply together. */
+  contextLength: number;
+  /** Whether an API key is stored in the system keyring. */
+  hasKey: boolean;
+}
+
+export interface AiConnection {
+  /** The address as it will be stored. */
+  url: string;
+  models: { id: string; contextLength: number | null }[];
+}
+
+export const aiConfig = () => invoke<AiConfig>("ai_config");
+
+/** Stores the endpoint; an empty `url` turns AI review off. A null `key` keeps the stored one if `url` is unchanged. */
+export const saveAiConfig = (url: string, model: string, contextLength: number, key: string | null) =>
+  invoke<AiConfig>("save_ai_config", { url, model, contextLength, key });
+
+/** Lists the models at an address, with the stored key if `key` is null. Sends no text. */
+export const testAi = (url: string, key: string | null) => invoke<AiConnection>("test_ai", { url, key });
+
+export interface Finding {
+  /** `continuity`, `point-of-view`, `clarity`, `prose`, `grammar` or `other`. */
+  category: string;
+  /** The passage it is about, as the model quoted it. */
+  quote: string;
+  /** Another passage it conflicts with. */
+  relatedQuote: string | null;
+  explanation: string;
+  /** Set when a quoted passage wasn't in the text that was reviewed. */
+  unverified: boolean;
+}
+
+export interface Review {
+  /** When it finished, in unix ms. */
+  created: number;
+  model: string;
+  quick: boolean;
+  findings: Finding[];
+}
+
+export interface Dismissal {
+  /** Scene file. */
+  file: string;
+  category: string;
+  quote: string;
+  relatedQuote: string | null;
+}
+
+/** `.talcum/reviews.json`: the latest review of each scene file, and what was dismissed. */
+export interface Reviews {
+  version: number;
+  scenes: Record<string, Review>;
+  dismissed: Dismissal[];
+}
+
+export const readReviews = (root: string) => invoke<Reviews>("read_reviews", { root });
+
+export const saveReviews = (root: string, reviews: Reviews) => invoke<void>("save_reviews", { root, reviews });
+
+export interface ReviewRequest {
+  text: string;
+  title: string;
+  pov: string;
+  synopsis: string;
+  /** Less reasoning: faster, but misses subtler problems. */
+  quick: boolean;
+}
+
+/**
+ * Sends a scene's text to the AI endpoint for review. `onFindings` gets all findings
+ * so far as they arrive. Resolves to null if cancelled with `cancelReview(id)`.
+ */
+export function reviewScene(id: string, request: ReviewRequest, onFindings: (findings: Finding[]) => void) {
+  const onProgress = new Channel<{ findings: Finding[] }>();
+  onProgress.onmessage = ({ findings }) => onFindings(findings);
+  return invoke<Finding[] | null>("review_scene", { id, request, onProgress });
+}
+
+export const cancelReview = (id: string) => invoke<void>("cancel_review", { id });

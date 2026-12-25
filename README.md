@@ -30,6 +30,9 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   which chapters and scenes to include. Word and EPUB need [Pandoc](https://pandoc.org); PDF needs
   LibreOffice as well
 - Import a markdown file, split at `---` or at headings, or a whole folder of files
+- Optional AI review of a scene (`Ctrl+Alt+R`): comments on contradictions, point of view and language in a
+  side panel, from any server with an OpenAI-compatible API, such as one on your own computer. Off until you set
+  it up, sends a scene only when you ask, and never changes your text
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
@@ -50,6 +53,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Shift+T` | Toggle typewriter mode |
 | `Ctrl+Shift+F` | Toggle focus mode (dim all but the current paragraph/sentence) |
 | `Ctrl+Alt+I` | Toggle scene details (status, POV, tags, synopsis) |
+| `Ctrl+Alt+R` | Toggle the AI review of the scene |
 | `Ctrl+Alt+F` | Search and replace in the whole project |
 | `Ctrl+,` | Project settings (theme, font, size, line width) |
 | `↑` / `↓`, `→` / `←` | In the binder: move between rows, expand or collapse |

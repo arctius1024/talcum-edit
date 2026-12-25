@@ -8,15 +8,17 @@
 //!   scenes/*.md      one markdown file per scene
 //!   notes/**/*.md    notes, named by title; listed from disk, not in the manifest
 //!   .trash/          deleted scenes are moved here, never removed
-//!   .talcum/         growing per-project data (writing history, dictionary, snapshots)
+//!   .talcum/         growing per-project data (writing history, dictionary, snapshots, reviews)
 //! ```
 
+mod ai;
 mod backup;
 mod docx;
 mod export;
 mod import;
 mod links;
 mod notes;
+mod reviews;
 mod search;
 mod snapshot;
 mod spell;
@@ -444,6 +446,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(spell_state)
         .manage(SceneWatch::default())
+        .manage(ai::AiState::default())
         .setup(|app| {
             spell::enable_on_startup(app);
             Ok(())
@@ -468,6 +471,13 @@ pub fn run() {
             trash::read_trash,
             trash::restore_trash,
             stash_version,
+            ai::ai_config,
+            ai::save_ai_config,
+            ai::test_ai,
+            ai::review_scene,
+            ai::cancel_review,
+            reviews::read_reviews,
+            reviews::save_reviews,
             backup::back_up_project,
             backup::list_backups,
             backup::restore_backup,

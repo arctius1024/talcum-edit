@@ -39,6 +39,7 @@ my-novel/
   .trash/          deleted scenes and notes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
   .talcum/history.json   { version, days: { "YYYY-MM-DD": { words } } } — net words typed per local day
   .talcum/dictionary.txt project spellcheck words, one per line (sorted, deduped)
+  .talcum/reviews.json   { version, scenes: { <file>: { created, model, quick, findings } }, dismissed } — latest AI review per scene
   .talcum/snapshots/<scene-stem>/<unix-ms>.md   scene snapshots (verbatim text) + index.json { version, snapshots: [{ id, created, kind, label, words }] }
 ```
 
@@ -70,6 +71,9 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-24 | Export runs the installed Pandoc rather than bundling it or writing DOCX/EPUB ourselves | Pandoc handles footnotes, tables and valid EPUB packaging; bundling adds over 100 MB. Markdown export needs nothing installed. Revisit for Flatpak, where system programs aren't reachable. |
 | 2026-12-24 | PDF is the exported DOCX converted by LibreOffice, not Pandoc with a LaTeX engine | One definition of manuscript format, so PDF and DOCX match; LibreOffice is far more common on writers' machines than LaTeX. |
 | 2026-12-24 | Binder is a book → chapter → scene tree; folds are kept in `localStorage`, not the project | Folding is a view preference, so it shouldn't change project files or show up in diffs. Row actions moved from hover buttons to a menu and keys, leaving room for more. Structure follows `docs/mockup_main.png`; colours stay with the themes. |
+| 2026-12-24 | AI is an optional reviewer behind an OpenAI-compatible endpoint; it only comments | Keeps principle 4: off by default, works with a local server, and sends a scene only on request. Not writing to the manuscript keeps principle 1 simple. |
+| 2026-12-24 | The AI endpoint is an app setting and its key is in the system keyring, not in `talcum.json` | Projects are shared and backed up; a project must not carry a key or choose where text is sent. |
+| 2026-12-24 | Findings quote the text instead of giving line numbers | Models are poor at positions. Quotes can be located, go stale visibly when the text changes, and expose invented findings. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -374,6 +378,34 @@ Import (done, extending Phase 1.5):
   number. Hidden files and symlinks are ignored, other files counted.
 - The word check, untouched source and empty target apply as before.
 
+### AI review
+
+- [x] Review of the open scene in a side panel, with endpoint settings
+- [ ] Continuity of a scene against earlier ones: send their text if it fits the
+  context. First test how well models find contradictions over a long context
+- [ ] Review of the whole book, rechecking each finding against the passages it
+  quotes. Per-scene fact summaries only if a single pass misses too much
+
+Scene review (done):
+
+- **Review tab** (`Ctrl+Alt+R`) beside the scene details. One review runs at a
+  time, in the background; findings appear as they arrive.
+- **Sent:** the scene's text, title, POV and synopsis, to the address shown.
+  Redirects are not followed.
+- **Findings** are grouped by category (models rate severity inconsistently).
+  Quotes that aren't in the scene are flagged; passages edited since are dimmed.
+- **Kept:** the latest review per scene, and dismissals, which also hide the same
+  finding in later reviews.
+- **Quick or thorough:** quick sends `reasoning_effort: low`. If a server rejects
+  a request, it is retried without the optional parameters.
+- **Room for the reply:** 16k tokens, or half of a smaller context. A scene that
+  doesn't fit is refused, never cut.
+- **Commands.** `ai_config()`; `save_ai_config(url, model, context_length, key)`;
+  `test_ai(url, key)`; `review_scene(id, request, on_progress)`;
+  `cancel_review(id)`; `read_reviews(root)`; `save_reviews(root, reviews)`.
+- **Tests:** addresses; scenes that don't fit; partial and untidy replies; cut
+  streams; retry; redirects and errors; unreadable reviews file.
+
 ### UI refinement
 
 - [x] Binder as a collapsible tree (book, chapters, scenes), with row menus,
@@ -407,6 +439,8 @@ Import (done, extending Phase 1.5):
 - Splitting an imported file separates footnotes collected at its end from the
   scenes that refer to them.
 - Folder import treats every markdown file as manuscript, notes included.
+- A review finding whose quote occurs more than once in the scene leads to the
+  first occurrence. Token counts are estimated from the text's length.
 - Manifest is rewritten in full on every binder change.
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).

@@ -37,6 +37,8 @@ src-tauri/src/notes.rs      notes/ folder: listing, titles, path validation, cre
 src-tauri/src/links.rs      finds [[links]] and rewrites the targets the frontend tells it to
 src-tauri/src/trash.rs      .trash/ listing + restore; trashed scenes get a .json origin sidecar
 src-tauri/src/backup.rs     dated project copies in a user-chosen folder, thinning, restore in place or to a new folder
+src-tauri/src/ai.rs         AI review: endpoint settings (app config + keyring), requests, parsing streamed findings
+src-tauri/src/reviews.rs    .talcum/reviews.json: latest review per scene, dismissed findings
 src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a replace
 src-tauri/src/import.rs     markdown importer: a file split at `---` or headings, or a folder; never writes the source
 src-tauri/src/export.rs     compiles the manuscript to markdown, DOCX/EPUB (Pandoc) or PDF (DOCX via LibreOffice)
@@ -63,6 +65,9 @@ src/lib/SearchPanel.svelte  project search panel (takes the binder's place); rep
 src/lib/Planner.svelte      corkboard / outline of synopses, shown over the (still mounted) editor
 src/lib/Notes.svelte        notes list + own Editor and autosave, over the scene editor; stays mounted
 src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
+src/lib/reviews.ts          locating quoted passages, matching dismissals, local-address check
+src/lib/ReviewPanel.svelte  right panel: AI review of the scene (requests run in the page)
+src/lib/AiDialog.svelte     AI endpoint settings with connection test
 src/lib/SettingsDialog.svelte  project settings dialog (live preview)
 src/lib/SnapshotDialog.svelte  snapshot list + @codemirror/merge comparison, restore/apply
 src/lib/TrashDialog.svelte     trash browser: items, preview, restore (placement done by the page)
@@ -89,6 +94,9 @@ src/app.css                 theme variables; light default, dark/sepia via :root
   detection knows what Talcum itself wrote.
 - **Filesystem access only in Rust.** The frontend never touches the fs plugin;
   add a Tauri command instead.
+- **AI only comments.** Text is sent only when the user asks for a review, only to
+  the endpoint in the app's settings (never one from a project), and replies
+  never change the manuscript.
 - **Keep Rust and TS types in sync.** Rust structs use `#[serde(rename_all = "camelCase")]`;
   update `src/lib/api.ts` alongside. New manifest fields need `#[serde(default)]`
   so older projects still load; bump `version` only for breaking format changes.

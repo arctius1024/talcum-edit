@@ -2,11 +2,13 @@
   import { onMount, tick } from "svelte";
   import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import AiDialog from "#lib/AiDialog.svelte";
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
   import Notes, { type SaveState } from "#lib/Notes.svelte";
   import Planner, { type PlanView } from "#lib/Planner.svelte";
+  import ReviewPanel, { type RunningReview } from "#lib/ReviewPanel.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
@@ -20,6 +22,7 @@
   import { BOOK, loadFolded, saveFolded } from "#lib/binder.ts";
   import { backupName, backupTime } from "#lib/backups.ts";
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
+  import { dismissalOf, quoteFinder, sameDismissal } from "#lib/reviews.ts";
   import { formatTime, isLargeDeletion } from "#lib/snapshots.ts";
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
@@ -52,7 +55,17 @@
   let typewriter = $state(false);
   let focusMode = $state(false);
   let showGoals = $state(false);
+  /** The panel right of the editor, and which of its tabs is open. */
   let showInspector = $state(false);
+  let sideTab = $state<"details" | "review">("details");
+  let showAiSettings = $state(false);
+  let aiConfig = $state.raw<api.AiConfig | null>(null);
+  /** The project's AI reviews; null if they couldn't be read, so they are never overwritten. */
+  let reviews = $state.raw<api.Reviews | null>(null);
+  let reviewsError = $state("");
+  let running = $state<RunningReview | null>(null);
+  /** Why the last review failed, shown with the scene it was of. */
+  let reviewFailure = $state<{ file: string; error: string } | null>(null);
   let showSettings = $state(false);
   let showShortcuts = $state(false);
   let showTrash = $state(false);
@@ -242,6 +255,86 @@
     editor.restore(active.scene.id, text);
     snapshotText = text;
     notify(`Restored “${active.scene.title}”. Undo (Ctrl+Z) or the snapshot list can bring the previous text back.`);
+  }
+
+  // ---- AI review -----------------------------------------------------------------
+
+  /** The open scene's text as of the last save or load; only needed by the review panel. */
+  const reviewedText = $derived.by(() => {
+    void contentRevision;
+    void activeId;
+    return editor?.text() ?? "";
+  });
+
+  function toggleSide(tab: typeof sideTab) {
+    if (plan === "notes") return;
+    showInspector = !(showInspector && sideTab === tab);
+    sideTab = tab;
+  }
+
+  async function storeReviews(projectRoot: string, next: api.Reviews) {
+    reviews = next;
+    try {
+      await api.saveReviews(projectRoot, next);
+    } catch (e) {
+      notify(`Could not save the review: ${e}`);
+    }
+  }
+
+  /** Reviews the open scene as it is now. Writing, and switching scenes, can go on meanwhile. */
+  async function reviewScene(quick: boolean) {
+    if (!root || !active || !editor || !aiConfig || !reviews || running) return;
+    const projectRoot = root;
+    const { file, title, pov, synopsis } = active.scene;
+    const text = editor.text();
+    const { model } = aiConfig;
+    const id = await api.generateId();
+    if (root !== projectRoot || running) return;
+    running = { id, file, title, started: Date.now(), findings: [] };
+    reviewFailure = null;
+    const inText = quoteFinder(text);
+    /** Marks findings that quote something the scene doesn't say. */
+    const verify = (findings: api.Finding[]) =>
+      findings.map((f) => ({
+        ...f,
+        unverified: (!!f.quote && !inText(f.quote)) || (!!f.relatedQuote && !inText(f.relatedQuote)),
+      }));
+    try {
+      const result = await api.reviewScene(id, { text, title, pov, synopsis, quick }, (findings) => {
+        if (running?.id === id) running.findings = verify(findings);
+      });
+      if (!result || root !== projectRoot || !reviews) return;
+      const review: api.Review = { created: Date.now(), model, quick, findings: verify(result) };
+      const { dismissed } = reviews;
+      const n = result.filter((f) => !dismissed.some((d) => sameDismissal(d, dismissalOf(file, f)))).length;
+      notify(`Reviewed “${title}”: ${n || "no"} finding${n === 1 ? "" : "s"}.`);
+      await storeReviews(projectRoot, { ...reviews, scenes: { ...reviews.scenes, [file]: review } });
+    } catch (e) {
+      if (root !== projectRoot) return;
+      reviewFailure = { file, error: String(e) };
+      notify(`Could not review “${title}”.`);
+    } finally {
+      if (running?.id === id) running = null;
+    }
+  }
+
+  function cancelReview() {
+    if (running) api.cancelReview(running.id);
+    running = null;
+  }
+
+  async function dismissFinding(dismissal: api.Dismissal, dismiss: boolean) {
+    if (!root || !reviews) return;
+    const others = reviews.dismissed.filter((d) => !sameDismissal(d, dismissal));
+    await storeReviews(root, { ...reviews, dismissed: dismiss ? [...others, dismissal] : others });
+  }
+
+  /** Selects a passage the review quoted, leaving the corkboard or outline. */
+  async function showQuote(quote: string) {
+    if (plan) await closePlan();
+    const range = editor && quoteFinder(editor.text())(quote);
+    if (range) editor?.select(range.from, range.to);
+    else notify("That passage has changed since the review.");
   }
 
   // ---- Project search -----------------------------------------------------------
@@ -599,6 +692,7 @@
     counts[file] = countWords(text);
     const scene = sceneByFile(file);
     if (scene) editor?.replace(scene.id, text);
+    contentRevision++;
   }
 
   // Conflicts are resolved one at a time.
@@ -788,6 +882,8 @@
     if (!root) return;
     await flush();
     backUp(); // finishes in the background
+    cancelReview();
+    reviews = null;
     localStorage.removeItem(LAST_PROJECT_KEY);
     root = null;
     manifest = null;
@@ -797,7 +893,7 @@
     dictionary = [];
     sessionSnapshots = new Set();
     snapshotText = null;
-    showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = showExport = false;
+    showGoals = showInspector = showSettings = showTrash = showBackups = showSearch = showExport = showAiSettings = false;
     exportPaths = {};
     plan = null;
     notesMounted = false;
@@ -837,6 +933,13 @@
         kind: "warning",
       });
     }
+    cancelReview();
+    reviewFailure = null;
+    reviewsError = "";
+    reviews = await api.readReviews(project.root).catch((e) => {
+      reviewsError = `Earlier reviews could not be read, so new ones can't be saved: ${e}`;
+      return null;
+    });
     project.manifest.settings = normalize(project.manifest.settings);
     root = project.root;
     manifest = project.manifest;
@@ -1214,7 +1317,8 @@
     settings: () => manifest && (showSettings = !showSettings),
     binder: () => (showBinder = !showBinder),
     notes: () => togglePlan("notes"),
-    inspector: () => plan !== "notes" && (showInspector = !showInspector),
+    inspector: () => toggleSide("details"),
+    review: () => toggleSide("review"),
     typewriter: () => (typewriter = !typewriter),
     focus: () => (focusMode = !focusMode),
   };
@@ -1239,6 +1343,10 @@
     api.spellLanguages().then(
       (l) => (spell = l),
       (e) => console.warn("spellcheck:", e),
+    );
+    api.aiConfig().then(
+      (c) => (aiConfig = c),
+      (e) => console.warn("ai:", e),
     );
     const unlistenChanges = api.onSceneChanged(onSceneChanged);
     const unwatchTheme = onSystemThemeChange(() => applySettings(manifest ? $state.snapshot(manifest.settings) : null));
@@ -1407,19 +1515,45 @@
     </main>
 
     {#if showInspector && active && plan !== "notes"}
-      {#key active.scene.id}
-        <SceneInspector
-          scene={active.scene}
-          chapterTitle={active.chapter.title}
-          words={counts[active.scene.file] ?? 0}
-          {povs}
-          {tags}
-          backlinks={backlinksTo(links, linkTargets, active.scene.file)}
-          onOpenLink={openMatch}
-          onUpdate={(patch) => updateScene(active.scene.id, patch)}
-          onClose={() => (showInspector = false)}
-        />
-      {/key}
+      <aside class="side">
+        <div class="tabs">
+          <button aria-pressed={sideTab === "details"} title="Ctrl+Alt+I" onclick={() => (sideTab = "details")}>Details</button>
+          <button aria-pressed={sideTab === "review"} title="Ctrl+Alt+R" onclick={() => (sideTab = "review")}>Review</button>
+          <button class="close" title="Close" aria-label="Close panel" onclick={() => (showInspector = false)}>✕</button>
+        </div>
+        {#key active.scene.id}
+          {#if sideTab === "details"}
+            <SceneInspector
+              scene={active.scene}
+              chapterTitle={active.chapter.title}
+              words={counts[active.scene.file] ?? 0}
+              {povs}
+              {tags}
+              backlinks={backlinksTo(links, linkTargets, active.scene.file)}
+              onOpenLink={openMatch}
+              onUpdate={(patch) => updateScene(active.scene.id, patch)}
+            />
+          {:else}
+            <ReviewPanel
+              config={aiConfig}
+              file={active.scene.file}
+              title={active.scene.title}
+              words={counts[active.scene.file] ?? 0}
+              ready={reviews !== null}
+              text={reviewedText}
+              review={reviews?.scenes[active.scene.file] ?? null}
+              {running}
+              error={reviewsError || (reviewFailure?.file === active.scene.file ? reviewFailure.error : "")}
+              dismissed={reviews?.dismissed ?? []}
+              onReview={reviewScene}
+              onCancel={cancelReview}
+              onShow={showQuote}
+              onDismiss={dismissFinding}
+              onSetUp={() => (showAiSettings = true)}
+            />
+          {/if}
+        {/key}
+      </aside>
     {/if}
 
     <footer class="status">
@@ -1466,11 +1600,18 @@
       </button>
       {#if plan !== "notes"}
         <button
-          class={["toggle", { on: showInspector }]}
+          class={["toggle", { on: showInspector && sideTab === "details" }]}
           title="Scene details (Ctrl+Alt+I)"
-          onclick={() => (showInspector = !showInspector)}
+          onclick={() => toggleSide("details")}
         >
           details
+        </button>
+        <button
+          class={["toggle", { on: showInspector && sideTab === "review" }]}
+          title="AI review of the scene (Ctrl+Alt+R)"
+          onclick={() => toggleSide("review")}
+        >
+          {running ? "reviewing…" : "review"}
         </button>
       {/if}
       {#if active && plan !== "notes"}
@@ -1549,6 +1690,9 @@
       }}
     />
   {/if}
+  {#if showAiSettings}
+    <AiDialog config={aiConfig} onSave={(config) => (aiConfig = config)} onClose={() => (showAiSettings = false)} />
+  {/if}
   {#if showSettings}
     <SettingsDialog
       settings={manifest.settings}
@@ -1598,6 +1742,42 @@
     position: relative;
     min-height: 0;
     min-width: 0;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0.9rem;
+    padding: 0.5rem 0.9rem 0;
+    font-size: 0.8rem;
+    color: var(--fg-muted);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tabs button {
+    padding: 0.2rem 0 0.4rem;
+    border-bottom: 2px solid transparent;
+  }
+
+  .tabs button:hover {
+    color: var(--fg);
+  }
+
+  .tabs button[aria-pressed="true"] {
+    color: var(--fg);
+    border-bottom-color: var(--accent);
+  }
+
+  .tabs .close {
+    margin-left: auto;
   }
 
   .editor-host {

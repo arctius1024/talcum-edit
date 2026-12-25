@@ -12,7 +12,6 @@
     backlinks,
     onOpenLink,
     onUpdate,
-    onClose,
   }: {
     scene: Scene;
     chapterTitle: string;
@@ -25,7 +24,6 @@
     backlinks: Backlink[];
     onOpenLink: (file: string, match: SearchMatch) => void;
     onUpdate: (patch: Partial<SceneMeta>) => void;
-    onClose: () => void;
   } = $props();
 
   let tagDraft = $state("");
@@ -63,13 +61,12 @@
   }
 </script>
 
-<aside class="inspector">
+<div class="inspector">
   <header>
     <div class="heading">
       <h2>{scene.title}</h2>
       <span class="sub">{chapterTitle} · {words.toLocaleString()} words</span>
     </div>
-    <button class="close" title="Close (Ctrl+Alt+I)" onclick={onClose}>✕</button>
   </header>
 
   <label>
@@ -128,19 +125,17 @@
   </label>
 
   <Backlinks links={backlinks} onOpen={onOpenLink} />
-</aside>
+</div>
 
 <style>
   .inspector {
-    height: 100%;
+    flex: 1;
     min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
     padding: 1rem 0.9rem;
-    background: var(--bg-panel);
-    border-left: 1px solid var(--border);
     font-size: 0.8rem;
   }
 
@@ -166,17 +161,6 @@
 
   .sub {
     color: var(--fg-muted);
-  }
-
-  .close {
-    color: var(--fg-muted);
-    padding: 0.1rem 0.3rem;
-    border-radius: 3px;
-  }
-
-  .close:hover {
-    color: var(--fg);
-    background: color-mix(in srgb, var(--fg) 10%, transparent);
   }
 
   label,

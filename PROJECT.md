@@ -53,7 +53,7 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-21 | Tauri 2 + web frontend over Flutter / egui / iced / Slint | Text editing quality (IME, spellcheck, selection, large docs) is the core of the app; mature web editors are far ahead of native-rendered toolkits. Tauri keeps binaries small vs Electron. |
 | 2026-12-21 | CodeMirror 6 (markdown source editing) over ProseMirror/TipTap (WYSIWYG) | Markdown-on-disk is a principle; CM6 is proven (Obsidian), virtualized for long docs, and supports live-preview-style decorations later. |
 | 2026-12-21 | Svelte 5 for UI | Small runtime, minimal boilerplate, good fit for a single-window app. |
-| 2026-12-21 | Chapters → scenes, two fixed levels | Matches how most novelists structure work; simpler than arbitrary trees. Revisit if parts/acts are needed. |
+| 2026-12-21 | Chapters → scenes, two fixed levels | Matches how most novelists structure work; simpler than arbitrary trees. Parts/acts: see 2026-12-25. |
 | 2026-12-21 | Enable WebKitGTK native spellcheck via `webkit2gtk` crate | Off by default in WebKitGTK and not exposed by wry. Uses system enchant/hunspell dictionaries. Electron fallback no longer needed. |
 | 2026-12-21 | Atomic writes (temp file + fsync + rename) for all saves | Principle 1. |
 | 2026-12-21 | Per-project data split: small settings (goals, language) in `talcum.json`; growing data (writing history, custom dictionary) in `.talcum/` | Keeps the manifest small and its diffs meaningful, since it is rewritten on every binder change. |
@@ -74,6 +74,8 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-24 | AI is an optional reviewer behind an OpenAI-compatible endpoint; it only comments | Keeps principle 4: off by default, works with a local server, and sends a scene only on request. Not writing to the manuscript keeps principle 1 simple. |
 | 2026-12-24 | The AI endpoint is an app setting and its key is in the system keyring, not in `talcum.json` | Projects are shared and backed up; a project must not carry a key or choose where text is sent. |
 | 2026-12-24 | Findings quote the text instead of giving line numbers | Models are poor at positions. Quotes can be located, go stale visibly when the text changes, and expose invented findings. |
+| 2026-12-25 | Views are switched from a rail of icons; the status bar only has what concerns the open scene | Navigation was split between the binder's menu, which search and notes hid, and status bar toggles. |
+| 2026-12-25 | No parts or multiple books for now | Two levels are enough for current use; keeps the binder and scene headings simple. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -210,7 +212,7 @@ Trash browser (done):
     of the manuscript if that scene is gone.
 - **No permanent deletion in Talcum** (principle 1); the folder can be
   emptied by hand. The dialog shows the trash's location and size.
-- **UI.** "Trash…" in the binder's project menu opens a dialog: items newest
+- **UI.** "Trash…" in the project menu opens a dialog: items newest
   first (kind, title, when trashed, words) and a read-only preview of the
   selected one, with Restore.
 - **Commands.** `trash_scene(root, file, origin)`; `list_trash(root)`;
@@ -264,7 +266,7 @@ Backups (done):
 
 Search & replace (done):
 
-- **Panel** (`Ctrl+Alt+F`, or the project menu) in the binder's place: results
+- **Panel** (`Ctrl+Alt+F`, or the rail) in the binder's place: results
   by scene in manuscript order, headed "Ch 2 / Sc 3" (own titles are shown as
   they are); clicking one opens the scene with the match selected. Searches as you type and again whenever something is saved.
 - **Matching.** Literal text on one line, over scene text only (not titles or
@@ -284,7 +286,7 @@ Search & replace (done):
 Corkboard & outline (done):
 
 - **One planner, two layouts** (`Ctrl+Alt+B` cards, `Ctrl+Alt+O` rows, or the
-  project menu), grouped by chapter in manuscript order. It covers the editor,
+  rail), grouped by chapter in manuscript order. It covers the editor,
   which stays mounted, so undo history survives and the same shortcut returns.
 - **On each scene:** synopsis and status (editable in place), title
   (double-click to rename), POV, tags and words. Edits go to the same manifest
@@ -298,8 +300,7 @@ Corkboard & outline (done):
 
 Notes (done):
 
-- **Notes view** (`Ctrl+Alt+N`, "notes" in the status bar, or the project
-  menu): the list takes the binder's place and the open note the editor's. The
+- **Notes view** (`Ctrl+Alt+N`, or the rail): the list takes the binder's place and the open note the editor's. The
   open note and undo history are kept while switching to the manuscript and back.
 - **Folders.** Characters, Places and Research are always offered; other
   folders in `notes/`, nested ones too, are listed as found. Hidden folders
@@ -410,7 +411,47 @@ Scene review (done):
 
 - [x] Binder as a collapsible tree (book, chapters, scenes), with row menus,
   keyboard navigation and draft progress
-- [ ] Rest of the interface, taking what fits from `docs/mockup_main.png`
+- [x] Activity rail on the left edge, for switching views
+- [ ] Scene heading on the page
+- [ ] Scene details in sections, with the characters and places linked from the scene
+
+The last three take what fits from `docs/mockup_main.png`. Left out: tabs and split
+view, a menu bar, storylines, and the mockup's colours and monospace labels.
+
+Activity rail (done):
+
+- **Top:** manuscript, corkboard, outline, notes, and search, which opens beside
+  any view. **Bottom:** project menu (moved from the binder, where search and
+  notes hid it), shortcuts, settings.
+- **Manuscript** returns to the editor and binder, closing search.
+- **`Ctrl+\`** hides it along with the binder.
+- **Status bar** keeps counts, save state and what concerns the open scene
+  (details, review, snapshots).
+
+Scene heading (planned):
+
+- Chapter and scene, title, POV and word count above the text, scrolling away
+  with it. Never part of the saved text. A setting, on by default.
+- Clicking the title renames the scene, through `keepLinks`.
+- "+ New scene" after the text inserts right after the open scene (`addScene`
+  only appends to a chapter today).
+- Must work with typewriter mode, which pads the text by half the window.
+
+Scene details in sections (planned):
+
+- Status as a coloured chip matching the binder; tags, synopsis and backlinks in
+  sections of their own.
+- **Characters** and **Places**: notes in those folders that the scene links to;
+  clicking one opens it. Only `[[links]]` count, so no new manifest field.
+- The POV opens its note if a character note has that title.
+
+### Miscellaneous
+
+- [ ] Support chapter number re-naming for sequential chapter names eg
+  "Chapter 1" "Chapter 2" "Chapter 3" -> "Chapter 1" "Chapter 2" "Chapter 3". 
+  This should rename the chapters to match their position, _not_ re-order the 
+  chapters themselves.
+
 
 ### Phase 5 — Distribution
 
@@ -464,7 +505,6 @@ Scene review (done):
 
 ## Open questions
 
-- Should parts/acts (a third level) be supported, or tags only?
 - Should Talcum offer "Empty trash" (permanent deletion), perhaps only for
   items older than N days? Today the trash is only emptied by hand.
 - App-wide settings: global defaults in the app config dir, with per-project

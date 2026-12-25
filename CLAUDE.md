@@ -59,6 +59,7 @@ src/lib/Backlinks.svelte    "Linked from" list, in notes and scene details
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
 src/lib/Binder.svelte       book/chapter/scene tree; pure UI, all mutations via callback props
 src/lib/binder.ts           which parts of the tree are folded (localStorage, per project), short word counts
+src/lib/Rail.svelte         icon strip on the left edge: views, search, project menu, shortcuts, settings
 src/lib/Menu.svelte         popup menu (binder rows, add, project menu)
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page

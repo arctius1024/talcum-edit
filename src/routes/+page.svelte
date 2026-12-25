@@ -8,6 +8,7 @@
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
   import Notes, { type SaveState } from "#lib/Notes.svelte";
   import Planner, { type PlanView } from "#lib/Planner.svelte";
+  import Rail, { type RailView } from "#lib/Rail.svelte";
   import ReviewPanel, { type RunningReview } from "#lib/ReviewPanel.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
@@ -19,6 +20,7 @@
   import BackupDialog from "#lib/BackupDialog.svelte";
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
+  import type { MenuItem } from "#lib/Menu.svelte";
   import { BOOK, loadFolded, saveFolded } from "#lib/binder.ts";
   import { backupName, backupTime } from "#lib/backups.ts";
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
@@ -49,6 +51,7 @@
   let history = $state<Record<string, api.DayStats>>({});
   let historyError = $state("");
   let today = $state(localDate());
+  /** The binder and the rail beside it. */
   let showBinder = $state(true);
   /** Folded parts of the binder tree; see `binder.ts`. */
   let folded = $state.raw<string[]>([]);
@@ -1080,6 +1083,28 @@
     else showPlan(view);
   }
 
+  function closeSearch() {
+    showSearch = false;
+    focusEditor();
+  }
+
+  /** Switches to a view from the rail. The manuscript comes with its binder, so search makes way. */
+  function showView(view: RailView) {
+    if (view !== "manuscript") return showPlan(view);
+    showSearch = false;
+    closePlan();
+  }
+
+  const projectMenu: MenuItem[] = [
+    { label: "Open project…", keys: "Ctrl+O", action: chooseProject },
+    { label: "Import markdown file…", keys: "Ctrl+Shift+O", action: chooseImport },
+    { label: "Import markdown folder…", action: chooseImportFolder },
+    { label: "Export manuscript…", keys: "Ctrl+Shift+E", action: () => openExport() },
+    { label: "Trash…", separated: true, action: () => (showTrash = true) },
+    { label: "Backups…", action: () => (showBackups = true) },
+    { label: "Close project", keys: "Ctrl+Shift+W", separated: true, action: () => closeProject() },
+  ];
+
   // ---- Binder operations ----------------------------------------------------
 
   function setFolded(ids: string[]) {
@@ -1392,6 +1417,7 @@
   <div
     class="app"
     style:grid-template-columns={[
+      showBinder && "44px",
       showSearch ? "320px" : showBinder && plan !== "notes" && "260px",
       "1fr",
       showInspector && active && plan !== "notes" && "300px",
@@ -1399,6 +1425,18 @@
       .filter(Boolean)
       .join(" ")}
   >
+    {#if showBinder}
+      <Rail
+        view={plan ?? "manuscript"}
+        searching={showSearch}
+        {projectMenu}
+        inert={replacing}
+        onView={showView}
+        onSearch={() => (showSearch ? closeSearch() : openSearch())}
+        onShortcuts={() => (showShortcuts = true)}
+        onSettings={() => (showSettings = true)}
+      />
+    {/if}
     {#if showSearch}
       <SearchPanel
         bind:this={searchPanel}
@@ -1416,10 +1454,7 @@
         onOpen={openMatch}
         onReplace={replaceMatches}
         onUndo={undoReplace}
-        onClose={() => {
-          showSearch = false;
-          focusEditor();
-        }}
+        onClose={closeSearch}
       />
     {:else if showBinder && plan !== "notes"}
       <Binder
@@ -1440,18 +1475,6 @@
         onDropScene={dropScene}
         onDeleteChapter={deleteChapter}
         onDeleteScene={deleteScene}
-        onOpenProject={chooseProject}
-        onImport={chooseImport}
-        onImportFolder={chooseImportFolder}
-        onExport={openExport}
-        onCloseProject={closeProject}
-        onSearch={openSearch}
-        onShowCorkboard={() => showPlan("corkboard")}
-        onShowOutline={() => showPlan("outline")}
-        onShowNotes={() => showPlan("notes")}
-        onShowTrash={() => (showTrash = true)}
-        onShowBackups={() => (showBackups = true)}
-        onShowShortcuts={() => (showShortcuts = true)}
       />
     {/if}
 
@@ -1595,9 +1618,6 @@
       </span>
       {#if typewriter}<span>typewriter</span>{/if}
       {#if focusMode}<span title="Focus mode (Ctrl+Shift+F)">focus</span>{/if}
-      <button class={["toggle", { on: plan === "notes" }]} title="Notes (Ctrl+Alt+N)" onclick={() => togglePlan("notes")}>
-        notes
-      </button>
       {#if plan !== "notes"}
         <button
           class={["toggle", { on: showInspector && sideTab === "details" }]}
@@ -1623,9 +1643,6 @@
           snapshots
         </button>
       {/if}
-      <button class={["toggle", { on: showSettings }]} title="Project settings (Ctrl+,)" onclick={() => (showSettings = true)}>
-        settings
-      </button>
       <span class="save {shownSave.status}" title={shownSave.status === "error" ? shownSave.error : shownSave.status}>●</span>
     </footer>
   </div>

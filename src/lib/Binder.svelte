@@ -22,18 +22,6 @@
     onDropScene,
     onDeleteChapter,
     onDeleteScene,
-    onOpenProject,
-    onImport,
-    onImportFolder,
-    onExport,
-    onCloseProject,
-    onSearch,
-    onShowCorkboard,
-    onShowOutline,
-    onShowNotes,
-    onShowTrash,
-    onShowBackups,
-    onShowShortcuts,
   }: {
     manifest: Manifest;
     activeId: string | null;
@@ -55,18 +43,6 @@
     onDropScene: (fromCi: number, fromSi: number, toCi: number, toSi: number) => void;
     onDeleteChapter: (ci: number) => void;
     onDeleteScene: (ci: number, si: number) => void;
-    onOpenProject: () => void;
-    onImport: () => void;
-    onImportFolder: () => void;
-    onExport: () => void;
-    onCloseProject: () => void;
-    onSearch: () => void;
-    onShowCorkboard: () => void;
-    onShowOutline: () => void;
-    onShowNotes: () => void;
-    onShowTrash: () => void;
-    onShowBackups: () => void;
-    onShowShortcuts: () => void;
   } = $props();
 
   let tree: HTMLElement;
@@ -244,21 +220,6 @@
       { label: "New chapter", action: onAddChapter },
     ];
   }
-
-  const projectMenu = (): MenuItem[] => [
-    { label: "Open project…", keys: "Ctrl+O", action: onOpenProject },
-    { label: "Import markdown file…", keys: "Ctrl+Shift+O", action: onImport },
-    { label: "Import markdown folder…", action: onImportFolder },
-    { label: "Export manuscript…", keys: "Ctrl+Shift+E", action: onExport },
-    { label: "Search project…", keys: "Ctrl+Alt+F", separated: true, action: onSearch },
-    { label: "Corkboard", keys: "Ctrl+Alt+B", action: onShowCorkboard },
-    { label: "Outline", keys: "Ctrl+Alt+O", action: onShowOutline },
-    { label: "Notes", keys: "Ctrl+Alt+N", action: onShowNotes },
-    { label: "Trash…", separated: true, action: onShowTrash },
-    { label: "Backups…", action: onShowBackups },
-    { label: "Keyboard shortcuts", keys: "F1", separated: true, action: onShowShortcuts },
-    { label: "Close project", keys: "Ctrl+Shift+W", action: onCloseProject },
-  ];
 
   // ---- Renaming ---------------------------------------------------------------
 
@@ -442,16 +403,6 @@
     >
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d={allFolded ? "M4.5 6 8 2.5 11.5 6M4.5 10 8 13.5 11.5 10" : "M4.5 2.5 8 6l3.5-3.5M4.5 13.5 8 10l3.5 3.5"} />
-      </svg>
-    </button>
-    <button
-      class="tool"
-      title="Project menu"
-      aria-haspopup="menu"
-      onclick={(e) => toggleMenu(e.currentTarget, projectMenu())}
-    >
-      <svg class="dots" viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" />
       </svg>
     </button>
   </header>
@@ -646,11 +597,6 @@
     fill: none;
     stroke: currentColor;
     stroke-width: 1.3;
-  }
-
-  .tool svg.dots {
-    fill: currentColor;
-    stroke: none;
   }
 
   ul {

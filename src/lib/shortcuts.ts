@@ -119,7 +119,7 @@ export const SHORTCUTS: Shortcut[] = [
     group: "View",
     matches: ctrl("n", { alt: true, code: "KeyN" }),
   },
-  { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder", group: "View", matches: ctrl("\\") },
+  { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder and view buttons", group: "View", matches: ctrl("\\") },
   {
     id: "inspector",
     keys: "Ctrl+Alt+I",

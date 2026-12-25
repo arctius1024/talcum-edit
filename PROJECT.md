@@ -33,7 +33,7 @@ crossed with Scrivener's manuscript structure, without either's sprawl.
 
 ```text
 my-novel/
-  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, language }, backup: { folder, intervalMinutes }, export: { format, author, contact, titlePage, frontMatter, sceneBreak, sceneTitles, lineBreaks, smartQuotes, paper, excluded }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
+  talcum.json      { version, title, wordGoal, dailyGoal, sessionGoal, settings: { theme, font, fontSize, lineWidth, focusUnit, livePreview, sceneHeading, language }, backup: { folder, intervalMinutes }, export: { format, author, contact, titlePage, frontMatter, sceneBreak, sceneTitles, lineBreaks, smartQuotes, paper, excluded }, chapters: [{ id, title, scenes: [{ id, title, file, synopsis, status, pov, tags }] }] }
   scenes/<id>.md   one markdown file per scene (file name is a uuid, title lives in manifest)
   notes/<folder>/<Title>.md   notes, named by title (Characters, Places, Research, or any other folder)
   .trash/          deleted scenes and notes (+ `<name>.json` origin sidecar), conflict versions, pruned snapshots; prefixed with a unix timestamp
@@ -412,7 +412,7 @@ Scene review (done):
 - [x] Binder as a collapsible tree (book, chapters, scenes), with row menus,
   keyboard navigation and draft progress
 - [x] Activity rail on the left edge, for switching views
-- [ ] Scene heading on the page
+- [x] Scene heading on the page
 - [ ] Scene details in sections, with the characters and places linked from the scene
 
 The last three take what fits from `docs/mockup_main.png`. Left out: tabs and split
@@ -428,14 +428,17 @@ Activity rail (done):
 - **Status bar** keeps counts, save state and what concerns the open scene
   (details, review, snapshots).
 
-Scene heading (planned):
+Scene heading (done):
 
-- Chapter and scene, title, POV and word count above the text, scrolling away
-  with it. Never part of the saved text. A setting, on by default.
-- Clicking the title renames the scene, through `keepLinks`.
-- "+ New scene" after the text inserts right after the open scene (`addScene`
-  only appends to a chapter today).
-- Must work with typewriter mode, which pads the text by half the window.
+- **Above the text:** chapter and place in it, title, POV and word count, scrolling
+  away with the text. A setting ("Scene heading"), on by default.
+- **Clicking the title** renames the scene, through `keepLinks`.
+- **"+ New scene"** below the text adds one right after the open scene. Adding a
+  scene goes through `keepLinks` too, as its title may already be in use.
+- **Never part of the text:** both are CodeMirror block widgets (`pageParts.ts`)
+  around elements that Svelte renders.
+- **Typewriter mode** now centres the first and last lines as well; its padding
+  had been overridden by the editor's own.
 
 Scene details in sections (planned):
 

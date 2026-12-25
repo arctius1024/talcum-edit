@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lineWidth: 40,
   focusUnit: "paragraph",
   livePreview: true,
+  sceneHeading: true,
   language: "",
 };
 
@@ -40,6 +41,7 @@ export function normalize(s: Partial<Settings> | null | undefined): Settings {
     lineWidth: clamp(s?.lineWidth ?? d.lineWidth, LINE_WIDTH, d.lineWidth),
     focusUnit: FOCUS_UNITS.includes(s?.focusUnit as FocusUnit) ? s!.focusUnit! : d.focusUnit,
     livePreview: typeof s?.livePreview === "boolean" ? s.livePreview : d.livePreview,
+    sceneHeading: typeof s?.sceneHeading === "boolean" ? s.sceneHeading : d.sceneHeading,
     language: LANGUAGE.test(s?.language?.trim() ?? "") ? s!.language!.trim() : d.language,
   };
 }

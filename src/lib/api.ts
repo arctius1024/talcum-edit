@@ -38,6 +38,8 @@ export interface Settings {
   focusUnit: string;
   /** Hide markdown syntax away from the cursor line. */
   livePreview: boolean;
+  /** Show the scene's title and details above its text. */
+  sceneHeading: boolean;
   /** Spellcheck dictionary (e.g. `en_US`); empty for the system language. */
   language: string;
 }

@@ -15,6 +15,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   puts deleted scenes back where they were
 - Buttons along the left edge for the manuscript, corkboard, outline, notes and search, with the project menu,
   shortcuts and settings below them
+- Scene title, point of view and word count above the text, if you want them; click the title to rename
 - Autosave with atomic writes
 - Scene, chapter, project, and session word counts
 - Typewriter mode and distraction-free (binder and view buttons hidden) mode

@@ -9,8 +9,8 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
-  import { Annotation, Compartment, EditorState } from "@codemirror/state";
+  import { onDestroy, onMount, type Snippet } from "svelte";
+  import { Annotation, Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
   import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
   import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -20,6 +20,7 @@
   import { focusMode, type FocusUnit } from "./focusMode.ts";
   import type { LinkTarget } from "./links.ts";
   import { livePreview } from "./livePreview.ts";
+  import { pageParts } from "./pageParts.ts";
   import { wikiLinks } from "./wikiLinks.ts";
   import { countWords } from "./wordcount.ts";
 
@@ -30,6 +31,8 @@
     preview = true,
     links,
     onOpenLink,
+    above,
+    below,
   }: {
     onChange: (text: string, info: EditInfo) => void;
     typewriter?: boolean;
@@ -40,9 +43,16 @@
     /** What `[[links]]` can point to. */
     links: LinkTarget[];
     onOpenLink: (target: string) => void;
+    /** Shown before and after the text, scrolling with it; both or neither. */
+    above?: Snippet;
+    below?: Snippet;
   } = $props();
 
   let host: HTMLDivElement;
+  let aboveHost: HTMLDivElement;
+  let belowHost: HTMLDivElement;
+  /** Places `above` and `below`; made once they exist. */
+  let parts: Extension = [];
   let view: EditorView | undefined;
   let currentKey: string | null = null;
   // Per-scene editor state, so undo history and cursor survive switching scenes.
@@ -53,6 +63,7 @@
   const focusCompartment = new Compartment();
   const previewCompartment = new Compartment();
   const linkCompartment = new Compartment();
+  const partsCompartment = new Compartment();
 
   const proseHighlight = HighlightStyle.define([
     { tag: t.heading1, fontSize: "1.6em", fontWeight: "700" },
@@ -120,7 +131,8 @@
         ? { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: "center" }) }
         : null,
     ),
-    EditorView.theme({ ".cm-content": { paddingTop: "50vh", paddingBottom: "50vh" } }),
+    // Over the padding in `theme`.
+    Prec.high(EditorView.theme({ ".cm-content": { paddingTop: "50vh", paddingBottom: "50vh" } })),
   ];
 
   function extensions() {
@@ -145,6 +157,7 @@
       focusCompartment.of(focusUnit ? focusMode(focusUnit) : []),
       previewCompartment.of(preview ? livePreview() : []),
       linkCompartment.of(wikiLinks(links, preview, onOpenLink)),
+      partsCompartment.of(above && below ? parts : []),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((tr) => tr.annotation(external))) {
           let removedWords = 0;
@@ -172,6 +185,7 @@
     view.setState(state);
     // The cached state may predate a mode or setting change.
     view.dispatch({ effects: modeEffects() });
+    if (typewriter) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" }) });
     if (focus) view.focus();
   }
 
@@ -272,6 +286,7 @@
       focusCompartment.reconfigure(focusUnit ? focusMode(focusUnit) : []),
       previewCompartment.reconfigure(preview ? livePreview() : []),
       linkCompartment.reconfigure(wikiLinks(links, preview, onOpenLink)),
+      partsCompartment.reconfigure(above && below ? parts : []),
     ];
   }
 
@@ -283,6 +298,7 @@
   });
 
   onMount(() => {
+    parts = pageParts(aboveHost, belowHost);
     view = new EditorView({ parent: host, state: EditorState.create({ extensions: extensions() }) });
   });
 
@@ -290,6 +306,11 @@
 </script>
 
 <div class="editor" bind:this={host}></div>
+<!-- CodeMirror moves these two into the page while they are shown. -->
+<div hidden>
+  <div bind:this={aboveHost}>{@render above?.()}</div>
+  <div bind:this={belowHost}>{@render below?.()}</div>
+</div>
 
 <style>
   .editor {

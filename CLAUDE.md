@@ -57,6 +57,8 @@ src/lib/links.ts            what [[links]] refer to, relinking after renames, ba
 src/lib/wikiLinks.ts        CodeMirror [[link]] highlighting, completion, opening
 src/lib/Backlinks.svelte    "Linked from" list, in notes and scene details
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
+src/lib/pageParts.ts        CodeMirror block widgets showing elements above and below the text
+src/lib/SceneHeading.svelte scene title (click to rename), chapter, POV and words, above the text
 src/lib/Binder.svelte       book/chapter/scene tree; pure UI, all mutations via callback props
 src/lib/binder.ts           which parts of the tree are folded (localStorage, per project), short word counts
 src/lib/Rail.svelte         icon strip on the left edge: views, search, project menu, shortcuts, settings

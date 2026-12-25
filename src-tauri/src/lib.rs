@@ -129,6 +129,8 @@ struct Settings {
     focus_unit: String,
     /// Hide markdown syntax away from the cursor line.
     live_preview: bool,
+    /// Show the scene's title and details above its text.
+    scene_heading: bool,
     /// Spellcheck dictionary (e.g. `en_US`); empty for the system language.
     language: String,
 }
@@ -142,6 +144,7 @@ impl Default for Settings {
             line_width: 40,
             focus_unit: "paragraph".into(),
             live_preview: true,
+            scene_heading: true,
             language: String::new(),
         }
     }
@@ -588,6 +591,7 @@ mod tests {
         assert_eq!(m.settings.line_width, 40);
         assert_eq!(m.settings.focus_unit, "paragraph");
         assert!(m.settings.live_preview);
+        assert!(m.settings.scene_heading);
         assert!(m.settings.language.is_empty());
     }
 

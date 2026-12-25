@@ -10,6 +10,7 @@
   import Planner, { type PlanView } from "#lib/Planner.svelte";
   import Rail, { type RailView } from "#lib/Rail.svelte";
   import ReviewPanel, { type RunningReview } from "#lib/ReviewPanel.svelte";
+  import SceneHeading from "#lib/SceneHeading.svelte";
   import SceneInspector from "#lib/SceneInspector.svelte";
   import SearchPanel, { type SearchState } from "#lib/SearchPanel.svelte";
   import SettingsDialog from "#lib/SettingsDialog.svelte";
@@ -1119,13 +1120,17 @@
     }
   }
 
-  async function addScene(ci: number) {
+  /** Adds a scene to a chapter, at its end or at position `si`, and opens it. */
+  async function addScene(ci: number, si?: number) {
     if (!root || !manifest) return;
     const chapter = manifest.chapters[ci];
     const scene = await api.newScene(root, `Scene ${chapter.scenes.length + 1}`);
-    chapter.scenes.push(scene);
-    counts[scene.file] = 0;
-    await persistManifest();
+    // Another scene may have this title: links to it must not end up here.
+    await keepLinks(async () => {
+      chapter.scenes.splice(si ?? chapter.scenes.length, 0, scene);
+      counts[scene.file] = 0;
+      await persistManifest();
+    });
     await selectScene(scene.id);
   }
 
@@ -1413,6 +1418,39 @@
   </span>
 {/snippet}
 
+{#snippet sceneHeading()}
+  {#if active}
+    {#key active.scene.id}
+      <SceneHeading
+        id={active.scene.id}
+        title={active.scene.title}
+        chapterTitle={active.chapter.title}
+        position={active.si + 1}
+        pov={active.scene.pov}
+        words={counts[active.scene.file] ?? 0}
+        dimmed={focusMode}
+        onRename={(id, title) => {
+          const found = findScene(id);
+          if (found) renameScene(found.ci, found.si, title);
+        }}
+        onDone={focusEditor}
+      />
+    {/key}
+  {/if}
+{/snippet}
+
+{#snippet nextScene()}
+  {#if active}
+    <button
+      class="next-scene"
+      title="Add a scene after this one"
+      onclick={() => active && addScene(active.ci, active.si + 1)}
+    >
+      ＋ New scene
+    </button>
+  {/if}
+{/snippet}
+
 {#if root && manifest}
   <div
     class="app"
@@ -1488,6 +1526,8 @@
           preview={manifest.settings.livePreview}
           links={linkTargets}
           onOpenLink={openLink}
+          above={manifest.settings.sceneHeading ? sceneHeading : undefined}
+          below={manifest.settings.sceneHeading ? nextScene : undefined}
         />
       </div>
       {#if notesMounted}
@@ -1804,6 +1844,22 @@
   .editor-host.covered,
   main.empty :global(.cm-editor) {
     visibility: hidden;
+  }
+
+  .next-scene {
+    margin-top: 2.5rem;
+    padding: 0.2rem 0;
+    font-family: var(--font-ui);
+    font-size: 0.8rem;
+    color: var(--fg-muted);
+    opacity: 0.7;
+    user-select: none;
+  }
+
+  .next-scene:hover,
+  .next-scene:focus-visible {
+    color: var(--accent);
+    opacity: 1;
   }
 
   .empty-msg {

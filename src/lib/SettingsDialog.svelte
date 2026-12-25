@@ -153,6 +153,14 @@
       </span>
     </label>
 
+    <label class="check">
+      <input type="checkbox" checked={s.sceneHeading} onchange={(e) => onUpdate({ sceneHeading: e.currentTarget.checked })} />
+      <span>
+        Scene heading
+        <small>Show the title above the text, and a button for the next scene below it</small>
+      </span>
+    </label>
+
     {@render segmented("Focus mode keeps undimmed", "focus-unit", FOCUS_UNITS, s.focusUnit, (focusUnit) =>
       onUpdate({ focusUnit }),
     )}

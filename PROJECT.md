@@ -413,7 +413,7 @@ Scene review (done):
   keyboard navigation and draft progress
 - [x] Activity rail on the left edge, for switching views
 - [x] Scene heading on the page
-- [ ] Scene details in sections, with the characters and places linked from the scene
+- [x] Scene details in sections, with the characters and places linked from the scene
 
 The last three take what fits from `docs/mockup_main.png`. Left out: tabs and split
 view, a menu bar, storylines, and the mockup's colours and monospace labels.
@@ -440,13 +440,15 @@ Scene heading (done):
 - **Typewriter mode** now centres the first and last lines as well; its padding
   had been overridden by the editor's own.
 
-Scene details in sections (planned):
+Scene details in sections (done):
 
-- Status as a coloured chip matching the binder; tags, synopsis and backlinks in
-  sections of their own.
-- **Characters** and **Places**: notes in those folders that the scene links to;
-  clicking one opens it. Only `[[links]]` count, so no new manifest field.
-- The POV opens its note if a character note has that title.
+- **Sections:** title with status, synopsis, point of view, tags, characters,
+  places and "Linked from". The status is a chip in the binder's colours.
+- **Characters** and **Places** list the notes in those folders (and folders
+  inside them) that the scene links to, in order of appearance; clicking one
+  opens it. Only `[[links]]` count, so there is no new manifest field.
+- **Point of view:** "Open note" appears if a character note has that title.
+- The lists follow the saved text, so a new link shows up after the autosave.
 
 ### Miscellaneous
 

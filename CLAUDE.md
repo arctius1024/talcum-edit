@@ -53,7 +53,7 @@ src/lib/history.ts          local-date keys, streak/total helpers for writing hi
 src/lib/settings.ts         appearance settings: defaults, validation, applying to the document
 src/lib/focusMode.ts        CodeMirror plugin dimming text outside the current paragraph/sentence
 src/lib/livePreview.ts      CodeMirror plugin hiding markdown syntax off the cursor line
-src/lib/links.ts            what [[links]] refer to, relinking after renames, backlinks (LINK regex must match links.rs)
+src/lib/links.ts            what [[links]] refer to, relinking after renames, links from and to a file (LINK regex must match links.rs)
 src/lib/wikiLinks.ts        CodeMirror [[link]] highlighting, completion, opening
 src/lib/Backlinks.svelte    "Linked from" list, in notes and scene details
 src/lib/Editor.svelte       CodeMirror 6 setup; per-scene EditorState cache; load/forget/focus exports
@@ -67,7 +67,7 @@ src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page
 src/lib/Planner.svelte      corkboard / outline of synopses, shown over the (still mounted) editor
 src/lib/Notes.svelte        notes list + own Editor and autosave, over the scene editor; stays mounted
-src/lib/SceneInspector.svelte  right panel: scene status, POV, tags, synopsis
+src/lib/SceneInspector.svelte  right panel: scene status, synopsis, POV, tags, linked characters and places
 src/lib/reviews.ts          locating quoted passages, matching dismissals, local-address check
 src/lib/ReviewPanel.svelte  right panel: AI review of the scene (requests run in the page)
 src/lib/AiDialog.svelte     AI endpoint settings with connection test

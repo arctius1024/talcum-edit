@@ -30,7 +30,7 @@
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
-  import { backlinksTo, relink, resolveLink, type LinkTarget } from "#lib/links.ts";
+  import { backlinksTo, linkedNotes, relink, resolveLink, type LinkTarget } from "#lib/links.ts";
   import * as api from "#lib/api.ts";
   import type { Manifest } from "#lib/api.ts";
   import { countWords } from "#lib/wordcount.ts";
@@ -81,7 +81,7 @@
   let notesMounted = $state(false);
   let notes = $state<ReturnType<typeof Notes>>();
   let noteList = $state<api.Notes>({ folders: [], notes: [] });
-  /** Every `[[link]]` in the project; only kept up to date while backlinks are on screen. */
+  /** Every `[[link]]` in the project; only kept up to date while notes or scene details are on screen. */
   let links = $state.raw<api.SceneMatches[]>([]);
   let noteSave = $state<SaveState>({ status: "saved", error: "" });
   let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
@@ -518,7 +518,7 @@
     await relinking;
   }
 
-  // Backlinks are on screen with the notes and the scene details.
+  // The notes and the scene details show links.
   $effect(() => {
     const projectRoot = root;
     void contentRevision;
@@ -1592,8 +1592,11 @@
               words={counts[active.scene.file] ?? 0}
               {povs}
               {tags}
+              targets={linkTargets}
+              linked={linkedNotes(links, linkTargets, active.scene.file)}
               backlinks={backlinksTo(links, linkTargets, active.scene.file)}
               onOpenLink={openMatch}
+              onOpenNote={(file) => showNote(file)}
               onUpdate={(patch) => updateScene(active.scene.id, patch)}
             />
           {:else}

@@ -28,7 +28,7 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 - Notes for characters, places and research, kept apart from the manuscript as plain files named by title
   (`notes/Characters/Mara.md`)
 - `[[Links]]` between notes and scenes, completed as you type and kept working when things are renamed;
-  notes and scene details list what links to them
+  notes and scene details list what links to them, and scene details the characters and places a scene links to
 - Export to Word and PDF in standard manuscript format, to EPUB, or to a single markdown file, choosing
   which chapters and scenes to include. Word and EPUB need [Pandoc](https://pandoc.org); PDF needs
   LibreOffice as well

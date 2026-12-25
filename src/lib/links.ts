@@ -84,3 +84,14 @@ export function backlinksTo(links: SceneMatches[], targets: LinkTarget[], file: 
       .map((match) => ({ source, match }));
   });
 }
+
+/** Whether `target` is a note in `folder` or a folder inside it. */
+export const isNoteIn = (target: LinkTarget, folder: string) =>
+  target.kind === "note" && (target.group === folder || target.group.startsWith(`${folder}/`));
+
+/** The notes that `file` links to, each once, in the order they first appear. */
+export function linkedNotes(links: SceneMatches[], targets: LinkTarget[], file: string): LinkTarget[] {
+  const matches = links.find((f) => f.file === file)?.matches ?? [];
+  const found = matches.map((m) => resolveLink(targets, targetOf(m))).filter((t) => t?.kind === "note");
+  return [...new Set(found as LinkTarget[])];
+}

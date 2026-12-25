@@ -416,14 +416,14 @@ Scene review (done):
 - [x] Scene details in sections, with the characters and places linked from the scene
 - [x] Draft progress by status
 - [x] Writing modes and save state in the status bar
-- [ ] Writing statistics
+- [x] Writing statistics
 
 All but the first take what fits from `docs/mockup_main.png`. Left out: tabs and split
 view, a menu bar, storylines, and the mockup's colours and monospace labels.
 
 Activity rail (done):
 
-- **Top:** manuscript, corkboard, outline, notes, and search, which opens beside
+- **Top:** manuscript, corkboard, outline, notes, statistics, and search, which opens beside
   any view. **Bottom:** project menu (moved from the binder, where search and
   notes hid it), shortcuts, settings.
 - **Manuscript** returns to the editor and binder, closing search.
@@ -468,11 +468,15 @@ Status bar (done):
   time of the last save and the state of backups, or the error.
 - After a failed manifest save, `Ctrl+S` tries again.
 
-Writing statistics (planned):
+Writing statistics (done):
 
-- A view in the rail: words per day over recent weeks against the daily goal,
-  best day and average, words by status and by chapter.
-- Estimated finish date for the project goal, from the average of the last 30 days.
+- **A view in the rail** (`Ctrl+Alt+W`), over the editor with the binder beside it.
+- **Words per day** for the last 30 days, with the daily goal as a line. Days on
+  which more was deleted than written go below zero.
+- **Figures:** daily average, best day, days written and daily goal streak.
+- **Estimated finish** for the project goal, at the average of the last 30 days, or
+  since the first recorded day if later. Needs a week of history.
+- **Words by status and by chapter**, from the current text.
 - From `.talcum/history.json`, so only words typed in Talcum.
 
 ### Miscellaneous

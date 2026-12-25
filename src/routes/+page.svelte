@@ -19,6 +19,7 @@
   import ShortcutsDialog from "#lib/ShortcutsDialog.svelte";
   import SnapshotDialog from "#lib/SnapshotDialog.svelte";
   import BackupDialog from "#lib/BackupDialog.svelte";
+  import Statistics from "#lib/Statistics.svelte";
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
   import type { MenuItem } from "#lib/Menu.svelte";
@@ -38,6 +39,7 @@
 
   const LAST_PROJECT_KEY = "talcum.lastProject";
   const SAVE_DELAY_MS = 800;
+  type OverlayView = Exclude<RailView, "manuscript">;
   /** Longest the window waits for the closing backup, e.g. on a stalled network drive. */
   const CLOSE_BACKUP_MS = 15_000;
 
@@ -76,7 +78,9 @@
   let showBackups = $state(false);
   let showSearch = $state(false);
   /** What is shown over the scene editor, or null while writing. */
-  let plan = $state<PlanView | "notes" | null>(null);
+  let plan = $state<OverlayView | null>(null);
+  /** Neither the open scene nor its card is on screen, so what concerns the scene is hidden too. */
+  const sceneHidden = $derived(plan === "notes" || plan === "statistics");
   /** Set once notes are opened: they stay mounted, keeping the open note and its undo history. */
   let notesMounted = $state(false);
   let notes = $state<ReturnType<typeof Notes>>();
@@ -241,7 +245,7 @@
   }
 
   async function takeSnapshot() {
-    if (plan === "notes") return; // the scene isn't on screen; notes have no snapshots
+    if (sceneHidden) return;
     if (!root || !active || !editor) return;
     try {
       await api.takeSnapshot(root, active.scene.file, editor.text(), "manual");
@@ -253,7 +257,7 @@
   }
 
   function toggleSnapshots() {
-    if (plan === "notes") return;
+    if (sceneHidden) return;
     snapshotText = snapshotText === null && active && editor ? editor.text() : null;
   }
 
@@ -284,7 +288,7 @@
   });
 
   function toggleSide(tab: typeof sideTab) {
-    if (plan === "notes") return;
+    if (sceneHidden) return;
     showInspector = !(showInspector && sideTab === tab);
     sideTab = tab;
   }
@@ -1092,13 +1096,14 @@
     focusEditor();
   }
 
-  function showPlan(view: PlanView | "notes") {
+  function showPlan(view: OverlayView) {
     if (!manifest) return;
     if (view === "notes") notesMounted = true;
+    if (view === "statistics") today = localDate(); // else only updated by typing
     plan = view;
   }
 
-  function togglePlan(view: PlanView | "notes") {
+  function togglePlan(view: OverlayView) {
     if (plan === view) closePlan();
     else showPlan(view);
   }
@@ -1382,6 +1387,7 @@
     settings: () => manifest && (showSettings = !showSettings),
     binder: () => (showBinder = !showBinder),
     notes: () => togglePlan("notes"),
+    statistics: () => togglePlan("statistics"),
     inspector: () => toggleSide("details"),
     review: () => toggleSide("review"),
     typewriter: () => (typewriter = !typewriter),
@@ -1493,7 +1499,7 @@
       showBinder && "44px",
       showSearch ? "320px" : showBinder && plan !== "notes" && "260px",
       "1fr",
-      showInspector && active && plan !== "notes" && "300px",
+      showInspector && active && !sceneHidden && "300px",
     ]
       .filter(Boolean)
       .join(" ")}
@@ -1610,12 +1616,22 @@
           onAddChapter={addChapter}
           onClose={closePlan}
         />
+      {:else if plan === "statistics"}
+        <Statistics
+          {manifest}
+          {counts}
+          {history}
+          {today}
+          error={historyError}
+          onSetGoals={() => (showGoals = true)}
+          onClose={closePlan}
+        />
       {:else if !active && plan === null}
         <div class="empty-msg">Add a chapter to start writing.</div>
       {/if}
     </main>
 
-    {#if showInspector && active && plan !== "notes"}
+    {#if showInspector && active && !sceneHidden}
       <aside class="side">
         <div class="tabs">
           <button aria-pressed={sideTab === "details"} title="Ctrl+Alt+I" onclick={() => (sideTab = "details")}>Details</button>
@@ -1666,11 +1682,13 @@
           <span class="notice">{notice}</span>
         {:else if plan === "notes"}
           Notes
+        {:else if plan === "statistics"}
+          Statistics
         {:else if active}
           {active.chapter.title} › {active.scene.title}
         {/if}
       </span>
-      {#if active && plan !== "notes"}
+      {#if active && !sceneHidden}
         <span>{(counts[active.scene.file] ?? 0).toLocaleString()} words</span>
       {/if}
       {#if historyError}
@@ -1719,7 +1737,7 @@
       >
         focus
       </button>
-      {#if plan !== "notes"}
+      {#if !sceneHidden}
         <button
           class={["toggle", { on: showInspector && sideTab === "details" }]}
           title="Scene details (Ctrl+Alt+I)"
@@ -1735,7 +1753,7 @@
           {running ? "reviewing…" : "review"}
         </button>
       {/if}
-      {#if active && plan !== "notes"}
+      {#if active && !sceneHidden}
         <button
           class={["toggle", { on: snapshotText !== null }]}
           title="Scene snapshots (Ctrl+Alt+H)"

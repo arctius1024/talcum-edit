@@ -18,6 +18,7 @@ export type ShortcutId =
   | "corkboard"
   | "outline"
   | "notes"
+  | "statistics"
   | "binder"
   | "inspector"
   | "review"
@@ -118,6 +119,13 @@ export const SHORTCUTS: Shortcut[] = [
     description: "Notes: characters, places and research",
     group: "View",
     matches: ctrl("n", { alt: true, code: "KeyN" }),
+  },
+  {
+    id: "statistics",
+    keys: "Ctrl+Alt+W",
+    description: "Statistics: words per day, by status and by chapter",
+    group: "View",
+    matches: ctrl("w", { alt: true, code: "KeyW" }),
   },
   { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder and view buttons", group: "View", matches: ctrl("\\") },
   {

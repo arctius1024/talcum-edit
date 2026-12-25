@@ -49,7 +49,7 @@ src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTM
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
 src/lib/wordcount.ts        word counting (must match Rust count_words)
 src/lib/snapshots.ts        auto-snapshot policy (large deletion threshold), labels, time formatting
-src/lib/history.ts          local-date keys, streak/total helpers for writing history
+src/lib/history.ts          local-date keys; streaks, averages, finish date and chart axis for writing history
 src/lib/settings.ts         appearance settings: defaults, validation, applying to the document
 src/lib/focusMode.ts        CodeMirror plugin dimming text outside the current paragraph/sentence
 src/lib/livePreview.ts      CodeMirror plugin hiding markdown syntax off the cursor line
@@ -67,6 +67,7 @@ src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
 src/lib/SearchPanel.svelte  project search panel (takes the binder's place); replace/undo done by the page
 src/lib/Planner.svelte      corkboard / outline of synopses, shown over the (still mounted) editor
 src/lib/Notes.svelte        notes list + own Editor and autosave, over the scene editor; stays mounted
+src/lib/Statistics.svelte   words per day, averages, finish date, words by status and chapter; over the editor
 src/lib/SceneInspector.svelte  right panel: scene status, synopsis, POV, tags, linked characters and places
 src/lib/reviews.ts          locating quoted passages, matching dismissals, local-address check
 src/lib/ReviewPanel.svelte  right panel: AI review of the scene (requests run in the page)

@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { PlanView } from "./Planner.svelte";
 
-  export type RailView = "manuscript" | PlanView | "notes";
+  export type RailView = "manuscript" | PlanView | "notes" | "statistics";
 </script>
 
 <script lang="ts">
@@ -53,6 +53,12 @@
       label: "Notes",
       shortcut: "notes",
       icon: "M4.5 2.5h7l4 4v11h-11zM11.5 2.5v4h4M7.5 10.5h5M7.5 13.5h5",
+    },
+    {
+      id: "statistics",
+      label: "Statistics",
+      shortcut: "statistics",
+      icon: "M3 17h14M5.5 17v-5M10 17V4M14.5 17V8.5",
     },
   ];
 

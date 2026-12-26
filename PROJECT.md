@@ -77,6 +77,7 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-25 | Views are switched from a rail of icons; the status bar only has what concerns the open scene | Navigation was split between the binder's menu, which search and notes hid, and status bar toggles. |
 | 2026-12-25 | No parts or multiple books for now | Two levels are enough for current use; keeps the binder and scene headings simple. |
 | 2026-12-25 | Sketches are scenes in a `sketches` list in the manifest, with their text in `scenes/` | Giving a sketch a place in the book only changes the manifest, so its snapshots, review and details stay with it. The cost: a version of Talcum from before sketches drops the list when it saves (the files stay in `scenes/`). |
+| 2026-12-25 | Opening something reuses one temporary tab, until it is edited or kept | Reading through a book would otherwise leave a tab per scene. Tabs are kept in `localStorage`, as folds are: what is open is about this computer, not the project. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -419,9 +420,11 @@ Scene review (done):
 - [x] Writing modes and save state in the status bar
 - [x] Writing statistics
 - [x] Sketches: scenes without a place in the book yet
+- [x] Tabs for scenes, sketches and notes
+- [ ] Split view
 
-All but the first take what fits from `docs/mockup_main.png`. Left out: tabs and split
-view, a menu bar, storylines, and the mockup's colours and monospace labels.
+All but the first take what fits from `docs/mockup_main.png`. Left out: a menu
+bar, storylines, the breadcrumb, and the mockup's colours and monospace labels.
 
 Activity rail (done):
 
@@ -495,6 +498,21 @@ Sketches (done):
   words. **Not in** the book's total, draft progress, statistics by status and chapter,
   export, corkboard or outline.
 - **Links** can name them in full: `[[Sketches/Sketch 1]]`. Moves go through `keepLinks`.
+
+Tabs (done):
+
+- **One strip** above the text for scenes, sketches and notes. Selecting a note's tab
+  shows the notes view, with its list in the binder's place. Hidden with the binder
+  (`Ctrl+\`), and while the corkboard, outline or statistics cover the text.
+- **Temporary tab** (title in italics): whatever is opened goes there, in place of the
+  last one. Typing in it or double-clicking it keeps it; `Ctrl`+click, middle-click or
+  "Open in new tab" in the binder opens a permanent one, as does `Ctrl`+click or
+  middle-click in the notes list.
+- **Closing** (`Ctrl+W`) goes to the next tab, else the one before. Undo history is kept
+  until the project is closed. When a scene or note is deleted, its tab closes, and only
+  a tab of the same kind takes its place, so the view doesn't change.
+- **Scroll position** is kept per scene and note, along with the cursor.
+- **Reopening a project** brings the tabs back, from `localStorage`.
 
 ### Miscellaneous
 

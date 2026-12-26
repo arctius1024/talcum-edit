@@ -61,6 +61,8 @@ src/lib/pageParts.ts        CodeMirror block widgets showing elements above and 
 src/lib/SceneHeading.svelte scene title (click to rename), chapter, POV and words, above the text
 src/lib/Binder.svelte       book/chapter/scene tree and the sketches; pure UI, all mutations via callback props
 src/lib/binder.ts           sketches as a group beside the chapters, which parts of the tree are folded (localStorage, per project), chapter renumbering and status, word counts
+src/lib/tabs.ts             open tabs: temporary and permanent, order, neighbours, localStorage per project
+src/lib/Tabs.svelte         tab strip above the text; opening and closing done by the page
 src/lib/Rail.svelte         icon strip on the left edge: views, search, project menu, shortcuts, settings
 src/lib/Menu.svelte         popup menu (binder rows, add, project menu)
 src/lib/GoalPopover.svelte  session/daily/project goal editor + recent stats
@@ -119,6 +121,8 @@ src/app.css                 theme variables; light default, dark/sepia via :root
   goes through the project's scenes must choose: all of them (`all_scenes()` in Rust,
   `allScenes` in the page: search, links, backups) or only the book's
   (`chapters`: totals, statistics, export).
+- **Opening a scene or note** goes through the page's `openScene` / `showNote`, which give it
+  a tab (`arrive`); anything that removes one calls `closeTabs`.
 - **Changing titles or their order** (notes, scenes, chapters) goes through the
   page's `keepLinks`, which rewrites the links that would break.
 - **Child components don't mutate parent state**; they call callback props.

@@ -10,7 +10,7 @@
 
 <script lang="ts">
   import { onDestroy, onMount, type Snippet } from "svelte";
-  import { Annotation, Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
+  import { Annotation, Compartment, EditorState, Prec, type Extension, type StateEffect } from "@codemirror/state";
   import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
   import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -57,6 +57,8 @@
   let currentKey: string | null = null;
   // Per-scene editor state, so undo history and cursor survive switching scenes.
   const states = new Map<string, EditorState>();
+  /** Where each scene was scrolled to when last left. */
+  const scrolls = new Map<string, StateEffect<unknown>>();
   /** Marks transactions that load a version from disk, so they aren't reported as edits. */
   const external = Annotation.define<boolean>();
   const typewriterMode = new Compartment();
@@ -176,7 +178,10 @@
   /** Shows the given scene. `text` is only used the first time a key is seen. */
   export function load(key: string, text: string, focus = true) {
     if (!view) return;
-    if (currentKey) states.set(currentKey, view.state);
+    if (currentKey) {
+      states.set(currentKey, view.state);
+      scrolls.set(currentKey, view.scrollSnapshot());
+    }
     currentKey = key;
     let state = states.get(key);
     if (!state) {
@@ -185,6 +190,9 @@
     view.setState(state);
     // The cached state may predate a mode or setting change.
     view.dispatch({ effects: modeEffects() });
+    const scroll = scrolls.get(key);
+    if (scroll) view.dispatch({ effects: scroll });
+    else view.scrollDOM.scrollTop = 0;
     if (typewriter) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" }) });
     if (focus) view.focus();
   }
@@ -197,6 +205,7 @@
   export function replace(key: string, text: string) {
     if (key !== currentKey || !view) {
       states.delete(key);
+      scrolls.delete(key);
       return;
     }
     text = text.replace(/\r\n?/g, "\n"); // as the editor stores it, so the cursor fits
@@ -256,18 +265,23 @@
     const state = states.get(from);
     states.delete(from);
     if (state) states.set(to, state);
+    const scroll = scrolls.get(from);
+    scrolls.delete(from);
+    if (scroll) scrolls.set(to, scroll);
     if (currentKey === from) currentKey = to;
   }
 
   /** Drops cached state, e.g. after a scene is deleted. */
   export function forget(key: string) {
     states.delete(key);
+    scrolls.delete(key);
     if (key === currentKey) currentKey = null;
   }
 
   /** Drops every cached state, e.g. when a project is loaded: a restored copy reuses scene ids. */
   export function reset() {
     states.clear();
+    scrolls.clear();
     currentKey = null;
   }
 

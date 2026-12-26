@@ -35,6 +35,11 @@
     onRename,
     onOpenLink,
     onOpenAt,
+    onSelect,
+    onOpened,
+    onEdited,
+    onRenamed,
+    onGone,
     onSaveState,
     onNotify,
     onClose,
@@ -57,6 +62,16 @@
     onOpenLink: (target: string) => void;
     /** Opens a scene or note at a match. */
     onOpenAt: (file: string, match: api.SearchMatch) => void;
+    /** A note was chosen in the list, to open in a tab of its own if `keep`. */
+    onSelect: (file: string, keep: boolean) => void;
+    /** A note is now the open one. */
+    onOpened: (file: string) => void;
+    /** The open note is being written, not just looked at. */
+    onEdited: (file: string) => void;
+    /** Called before the list has the new name. */
+    onRenamed: (from: string, to: string) => void;
+    /** The open note was deleted, or moved by another program. */
+    onGone: (file: string) => void;
     onSaveState: (state: SaveState) => void;
     /** Shows a transient message. */
     onNotify: (text: string) => void;
@@ -103,6 +118,7 @@
     if (!note) return;
     words = countWords(text);
     unsaved.set(keyOf(root, note.file), { root, file: note.file, text });
+    onEdited(note.file);
     onSaveState({ status: "pending", error: "" });
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, SAVE_DELAY_MS);
@@ -193,6 +209,7 @@
       note = target;
       titleDraft = target.title;
       words = countWords(text);
+      onOpened(target.file);
       await tick(); // the editor can't take focus while no note is open
       if (visible) editor.focus();
     } catch (e) {
@@ -235,11 +252,17 @@
     editor?.refresh();
   }
 
-  function closeNote() {
+  /** Leaves no note open. The editor keeps its undo history for when it is opened again. */
+  export function close() {
     opening++;
-    if (note) editor.forget(note.file);
     note = null;
     host.focus();
+  }
+
+  function closeDeleted({ file }: api.Note) {
+    close();
+    editor.forget(file);
+    onGone(file);
   }
 
   // ---- Creating, renaming, deleting --------------------------------------------------
@@ -249,6 +272,7 @@
       const created = await api.newNote(root, folder);
       await refreshList();
       await open(created);
+      onEdited(created.file);
       titleInput?.focus();
       titleInput?.select();
     } catch (e) {
@@ -289,6 +313,7 @@
       await onRename(async () => {
         const renamed = await api.renameNote(root, old.file, folder, title);
         editor.rekey(old.file, renamed.file);
+        onRenamed(old.file, renamed.file);
         note = renamed;
         titleDraft = renamed.title;
         await refreshList();
@@ -316,7 +341,7 @@
     if (!(await ask(`Move the note “${note.title}” to the project trash?`, { kind: "warning" }))) return;
     await withFile("Could not delete the note", async (old) => {
       await api.trashNote(root, old.file);
-      closeNote();
+      closeDeleted(old);
     });
   }
 
@@ -344,10 +369,11 @@
       await flush(); // recreates a deleted file; a changed one asks which version to keep
       return;
     }
-    const { title } = note;
+    const gone = note;
+    const { title } = gone;
     if (onDisk === null) {
       // Deleted, or renamed by another program: it is in the list under its new name.
-      closeNote();
+      closeDeleted(gone);
       onNotify(`The note “${title}” was moved or deleted outside Talcum.`);
       return;
     }
@@ -411,7 +437,9 @@
               <button
                 class={["item", { active: item.file === note?.file }]}
                 aria-current={item.file === note?.file}
-                onclick={() => open(item)}
+                onclick={(e) => onSelect(item.file, e.ctrlKey || e.metaKey)}
+                onmousedown={(e) => e.button === 1 && e.preventDefault()}
+                onauxclick={(e) => e.button === 1 && onSelect(item.file, true)}
               >
                 {item.title}
               </button>
@@ -555,6 +583,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    padding-top: var(--tabs-height); /* the page puts the tabs there */
     min-width: 0;
     min-height: 0;
   }

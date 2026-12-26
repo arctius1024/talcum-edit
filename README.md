@@ -19,12 +19,13 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
   They count towards your daily words, but not towards the book's total, and aren't exported
 - Buttons along the left edge for the manuscript, corkboard, outline, notes, statistics and search, with the project menu,
   shortcuts and settings below them
+- Tabs for the scenes and notes you are working with, back where you left them when you reopen the project
 - Scene title, point of view and word count above the text, if you want them; click the title to rename
 - Autosave with atomic writes
 - Scene, chapter, project, and session word counts
 - Writing statistics: words per day against your daily goal, average and best day, words by status and
   chapter, and an estimated finish date for the project goal
-- Typewriter mode and distraction-free (binder and view buttons hidden) mode
+- Typewriter mode and distraction-free (binder, tabs and view buttons hidden) mode
 - Scene snapshots: manual (`Ctrl+Alt+S`) and automatic (start of session, before large deletions),
   compared side by side with the current text; restore the whole scene or single passages
 - Automatic backups (project menu → Backups…): dated plain copies in a folder you choose, made when
@@ -60,7 +61,9 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+Alt+O` | Outline: scenes as rows with their synopses |
 | `Ctrl+Alt+N` | Notes: characters, places and research |
 | `Ctrl+Alt+W` | Statistics: words per day, by status and by chapter |
-| `Ctrl+\` | Toggle binder and view buttons |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+W` | Close the tab |
+| `Ctrl+\` | Toggle binder, tabs and view buttons |
 | `Ctrl+Shift+T` | Toggle typewriter mode |
 | `Ctrl+Shift+F` | Toggle focus mode (dim all but the current paragraph/sentence) |
 | `Ctrl+Alt+I` | Toggle scene details (status, POV, tags, synopsis) |

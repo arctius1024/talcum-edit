@@ -20,6 +20,7 @@
   import SnapshotDialog from "#lib/SnapshotDialog.svelte";
   import BackupDialog from "#lib/BackupDialog.svelte";
   import Statistics from "#lib/Statistics.svelte";
+  import Tabs, { type TabView } from "#lib/Tabs.svelte";
   import TrashDialog from "#lib/TrashDialog.svelte";
   import type { EditInfo } from "#lib/Editor.svelte";
   import Menu, { type MenuItem } from "#lib/Menu.svelte";
@@ -37,6 +38,7 @@
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
   import { dismissalOf, quoteFinder, sameDismissal } from "#lib/reviews.ts";
   import { formatTime, isLargeDeletion } from "#lib/snapshots.ts";
+  import { isNote, keepTab, loadTabs, moveTab, neighbour, openTab, saveTabs, type Tab } from "#lib/tabs.ts";
   import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
@@ -56,6 +58,9 @@
   let manifest = $state<Manifest | null>(null);
   let counts = $state<Record<string, number>>({});
   let activeId = $state<string | null>(null);
+  /** The note open in the notes view, if any; that view may be hidden. */
+  let openNote = $state<string | null>(null);
+  let tabs = $state.raw<Tab[]>([]);
   let saveStatus = $state<"saved" | "pending" | "saving" | "error">("saved");
   let saveError = $state("");
   /** Net words typed since the project was opened. */
@@ -159,6 +164,18 @@
     const saved = savedAt ? `Last saved at ${formatTime(savedAt)}.` : "Everything is saved.";
     return { status: "saved", label: "Saved", hint: `${saved} ${backup}`.trim() };
   });
+  /** The key of the tab whose text is on screen; null if none is, or a view covers it. */
+  const front = $derived(plan === "notes" ? openNote : plan === null ? activeId : null);
+  const tabViews = $derived(
+    tabs.flatMap((tab): TabView[] => {
+      if (isNote(tab.key)) {
+        const note = noteList.notes.find((n) => n.file === tab.key);
+        return note ? [{ ...tab, title: note.title, place: note.folder || "Notes", status: null }] : [];
+      }
+      const found = findScene(tab.key);
+      return found ? [{ ...tab, title: found.scene.title, place: found.chapter.title, status: found.scene.status }] : [];
+    }),
+  );
   /** The chapters, then the sketches as if they were one. */
   const groups = $derived(manifest ? [...manifest.chapters, groupAt(manifest, SKETCHES_AT)] : []);
   const allScenes = $derived(groups.flatMap((c) => c.scenes));
@@ -210,6 +227,7 @@
       autoSnapshot(root, file, info.before(), "deletion");
     }
     const delta = words - previous;
+    keep(active.scene.id);
     counts[file] = words;
     if (delta !== 0) addWords(root, delta);
     pending = { root, file, text };
@@ -484,20 +502,26 @@
 
   // ---- Links ---------------------------------------------------------------------
 
-  const isNote = (file: string) => file.startsWith("notes/");
-
   async function refreshNotes() {
     if (!root) return;
     const projectRoot = root;
     const list = await api.listNotes(projectRoot);
-    if (root === projectRoot) noteList = list;
+    if (root !== projectRoot) return;
+    noteList = list;
+    // The notes view itself reports what happens to the open one.
+    closeTabs(
+      tabs.map((t) => t.key).filter((k) => isNote(k) && k !== openNote && !list.notes.some((n) => n.file === k)),
+      true,
+    );
   }
 
-  /** Shows a note, with `match` selected if given. */
-  async function showNote(file: string, match?: api.SearchMatch) {
-    showPlan("notes");
+  /** Shows a note, in a tab of its own if `keep`, with `match` selected if given. */
+  async function showNote(file: string, match?: api.SearchMatch, keep = false) {
+    if (keep) setTabs(openTab(tabs, file, false, lastFront));
+    showPlan("notes", false);
     await tick();
     await notes?.show(file, match);
+    if (openNote === file) arrive();
   }
 
   /** Opens what a `[[link]]` refers to, offering to create a note if nothing does. */
@@ -930,6 +954,8 @@
     root = null;
     manifest = null;
     activeId = null;
+    tabs = [];
+    openNote = lastFront = null;
     counts = {};
     history = {};
     dictionary = [];
@@ -987,6 +1013,8 @@
     manifest = project.manifest;
     counts = project.wordCounts;
     folded = loadFolded(project.root);
+    tabs = [];
+    openNote = lastFront = null;
     sessionWords = 0;
     sessionSnapshots = new Set();
     snapshotText = null;
@@ -1017,12 +1045,7 @@
     await getCurrentWindow().setTitle(`${project.manifest.title} — Talcum`);
     await tick(); // let the editor mount
     editor?.reset();
-    const first = allScenes[0];
-    if (first) {
-      await selectScene(first.id, false); // leave the binder folded as it was
-      await tick(); // the editor was hidden until now, so it couldn't take focus
-      focusEditor();
-    }
+    await restoreTabs(project.root);
     backUp(); // not awaited: may be slow
   }
 
@@ -1092,6 +1115,7 @@
     if (current !== selection) return;
     activeId = id;
     editor?.load(id, text, plan === null);
+    if (plan === null) arrive();
   }
 
   /** Focuses the scene or note being written, e.g. after closing a dialog. */
@@ -1100,23 +1124,36 @@
     else editor?.focus();
   }
 
-  /** Selects a scene and shows it in the editor, leaving the corkboard, outline or notes. */
-  async function openScene(id: string) {
+  /** Counts changes of view, so a scene that is slow to open doesn't come back over a newer one. */
+  let navigation = 0;
+
+  /**
+   * Selects a scene and shows it in the editor, leaving the corkboard, outline
+   * or notes. With `keep`, it gets a tab of its own.
+   */
+  async function openScene(id: string, keep = false) {
+    const current = ++navigation;
+    if (keep) setTabs(openTab(tabs, id, false, lastFront));
     await selectScene(id);
-    if (plan) await closePlan();
+    if (current === navigation && plan) await closePlan();
   }
 
   async function closePlan() {
+    navigation++;
     plan = null;
+    arrive();
     await tick(); // the editor can't take focus while hidden
     focusEditor();
   }
 
-  function showPlan(view: OverlayView) {
+  /** With `settled` off, for notes, the note to show is still to be opened. */
+  function showPlan(view: OverlayView, settled = true) {
     if (!manifest) return;
+    navigation++;
     if (view === "notes") notesMounted = true;
     if (view === "statistics") today = localDate(); // else only updated by typing
     plan = view;
+    if (settled) arrive();
   }
 
   function togglePlan(view: OverlayView) {
@@ -1145,6 +1182,111 @@
     { label: "Backups…", action: () => (showBackups = true) },
     { label: "Close project", keys: "Ctrl+Shift+W", separated: true, action: () => closeProject() },
   ];
+
+  // ---- Tabs -----------------------------------------------------------------
+
+  /** The tab last on screen, also while the corkboard or another view covers it. */
+  let lastFront: string | null = null;
+
+  function setTabs(next: Tab[]) {
+    tabs = next;
+    if (root) saveTabs(root, tabs, lastFront);
+  }
+
+  /** Gives the scene or note now on screen a tab, temporary unless it has one already. */
+  function arrive() {
+    if (!front) return;
+    const next = openTab(tabs, front, true, lastFront);
+    lastFront = front;
+    setTabs(next);
+  }
+
+  function keep(key: string) {
+    const next = keepTab(tabs, key);
+    if (next !== tabs) setTabs(next);
+  }
+
+  /** The tab being switched to, while its text loads. */
+  let switchingTo: string | null = null;
+
+  async function selectTab(key: string) {
+    if (key === front && !switchingTo) return focusEditor();
+    switchingTo = key;
+    try {
+      await (isNote(key) ? showNote(key) : openScene(key));
+    } finally {
+      if (switchingTo === key) switchingTo = null;
+    }
+  }
+
+  function cycleTabs(delta: number) {
+    if (!canUseTabs() || !tabViews.length) return;
+    const at = tabViews.findIndex((t) => t.key === (switchingTo ?? front));
+    const to = at < 0 ? 0 : (at + delta + tabViews.length) % tabViews.length;
+    selectTab(tabViews[to].key);
+  }
+
+  /** Whether the tab shortcuts apply: not with a dialog over the tabs, or a view that hides them. */
+  function canUseTabs() {
+    return !!manifest && !replacing && (plan === null || plan === "notes") && !document.querySelector('[role="dialog"]');
+  }
+
+  /**
+   * Closes tabs. If one of them is on screen, its neighbour opens; with
+   * `sameView`, only if that is of the same kind, scene or note.
+   */
+  async function closeTabs(keys: string[], sameView = false) {
+    if (!keys.length) return;
+    const closing = new Set(keys);
+    const isScene = (key: string) => !isNote(key);
+    const kind = plan === "notes" ? isNote : isScene;
+    const next = front && closing.has(front) ? neighbour(tabs, front, closing, sameView ? kind : undefined) : null;
+    // What the other view shows when it is returned to.
+    const scene = activeId && neighbour(tabs, activeId, closing, isScene);
+    const note = openNote && neighbour(tabs, openNote, closing, isNote);
+    const closed = (key: string | null) => key !== null && closing.has(key) && !tabs.some((t) => t.key === key);
+    setTabs(tabs.filter((t) => !closing.has(t.key)));
+    if (next) await selectTab(next);
+    if (closed(activeId)) {
+      if (scene) await selectScene(scene, false);
+      else await clearScene();
+    }
+    if (closed(openNote)) {
+      if (note) await notes?.show(note);
+      else {
+        notes?.close();
+        openNote = null;
+      }
+    }
+  }
+
+  /** Leaves no scene open. */
+  async function clearScene() {
+    const current = ++selection;
+    await flush();
+    if (current === selection) activeId = null;
+  }
+
+  /** Reopens the tabs the project was left with, or else its first scene. */
+  async function restoreTabs(projectRoot: string) {
+    const saved = loadTabs(projectRoot);
+    const exists = (key: string) =>
+      isNote(key) ? noteList.notes.some((n) => n.file === key) : allScenes.some((s) => s.id === key);
+    tabs = saved.tabs.filter((t) => exists(t.key));
+    const target = tabs.find((t) => t.key === saved.front)?.key ?? tabs[0]?.key;
+    if (target && isNote(target)) {
+      const scene = neighbour(tabs, target, new Set(), (key) => !isNote(key));
+      lastFront = target;
+      plan = "notes"; // from the start, so the scene behind it doesn't show first
+      if (scene) await selectScene(scene, false);
+      return showNote(target);
+    }
+    const id = target ?? allScenes[0]?.id;
+    if (!id) return;
+    await selectScene(id, false); // leave the binder folded as it was
+    await tick(); // the editor was hidden until now, so it couldn't take focus
+    focusEditor();
+  }
 
   // ---- Binder operations ----------------------------------------------------
 
@@ -1338,10 +1480,8 @@
   async function trash(sceneIds: string[]) {
     if (!root || !manifest) return;
     const wasActive = activeId !== null && sceneIds.includes(activeId);
-    if (wasActive) {
-      await flush();
-      activeId = null;
-    }
+    await flush();
+    await closeTabs(sceneIds, true);
     for (const id of sceneIds) {
       const found = findScene(id);
       if (!found) continue;
@@ -1355,7 +1495,7 @@
       delete counts[found.scene.file];
       editor?.forget(id);
     }
-    if (wasActive) {
+    if (wasActive && !activeId) {
       const next = allScenes.find((s) => !sceneIds.includes(s.id));
       if (next) await selectScene(next.id);
     }
@@ -1445,6 +1585,9 @@
     corkboard: () => togglePlan("corkboard"),
     outline: () => togglePlan("outline"),
     settings: () => manifest && (showSettings = !showSettings),
+    nextTab: () => cycleTabs(1),
+    previousTab: () => cycleTabs(-1),
+    closeTab: () => front && canUseTabs() && closeTabs([front]),
     binder: () => (showBinder = !showBinder),
     notes: () => togglePlan("notes"),
     statistics: () => togglePlan("statistics"),
@@ -1637,8 +1780,24 @@
       />
     {/if}
 
-    <main class={{ empty: !active }} inert={replacing}>
-      <div class={["editor-host", { covered: plan }]} inert={plan !== null}>
+    <main class={{ tabbed: showBinder }} inert={replacing}>
+      {#if showBinder && (plan === null || plan === "notes")}
+        <div class={["tab-strip", { "beside-list": plan === "notes" }]}>
+          <Tabs
+            tabs={tabViews}
+            active={front}
+            onSelect={selectTab}
+            onKeep={keep}
+            onClose={closeTabs}
+            onMove={(from, to) => {
+              const { key } = tabViews[from];
+              const at = (k: string | undefined) => (k ? tabs.findIndex((t) => t.key === k) : tabs.length);
+              setTabs(moveTab(tabs, at(key), at(tabViews[to]?.key)));
+            }}
+          />
+        </div>
+      {/if}
+      <div class={["editor-host", { covered: plan || !active }]} inert={plan !== null || !active}>
         <Editor
           bind:this={editor}
           onChange={onEdit}
@@ -1667,6 +1826,18 @@
             onRename={keepLinks}
             onOpenLink={openLink}
             onOpenAt={openMatch}
+            onSelect={(file, keep) => showNote(file, undefined, keep)}
+            onOpened={(file) => {
+              openNote = file;
+              arrive();
+            }}
+            onEdited={keep}
+            onRenamed={(from, to) => {
+              if (openNote === from) openNote = to;
+              if (lastFront === from) lastFront = to;
+              setTabs(tabs.map((t) => (t.key === from ? { key: to, temporary: false } : t)));
+            }}
+            onGone={(file) => closeTabs([file], true)}
             onSaveState={(state) => {
               noteSave = state;
               if (state.status !== "saved") return;
@@ -1706,7 +1877,9 @@
           onClose={closePlan}
         />
       {:else if !active && plan === null}
-        <div class="empty-msg">Add a chapter to start writing.</div>
+        <div class="empty-msg">
+          {allScenes.length ? "No scene is open. Choose one in the binder." : "Add a chapter to start writing."}
+        </div>
       {/if}
     </main>
 
@@ -1957,6 +2130,22 @@
     position: relative;
     min-height: 0;
     min-width: 0;
+    --tabs-height: 0px;
+  }
+
+  main.tabbed {
+    --tabs-height: 36px;
+  }
+
+  .tab-strip {
+    position: absolute;
+    z-index: 1; /* over the notes view, which leaves room for it */
+    inset: 0 0 auto;
+    height: var(--tabs-height);
+  }
+
+  .tab-strip.beside-list {
+    left: 260px;
   }
 
   .side {
@@ -1997,10 +2186,10 @@
 
   .editor-host {
     height: 100%;
+    padding-top: var(--tabs-height);
   }
 
-  .editor-host.covered,
-  main.empty :global(.cm-editor) {
+  .editor-host.covered {
     visibility: hidden;
   }
 

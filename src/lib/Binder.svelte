@@ -40,7 +40,8 @@
     /** Ids of the folded chapters, and `BOOK` and `SKETCHES` if those are. */
     folded: string[];
     onFold: (folded: string[]) => void;
-    onSelect: (sceneId: string) => void;
+    /** Opens a scene, in a tab of its own if `keep`. */
+    onSelect: (sceneId: string, keep?: boolean) => void;
     onAddScene: (ci: number) => void;
     onAddChapter: () => void;
     onAddSketch: () => void;
@@ -137,7 +138,13 @@
   function onTreeClick(e: MouseEvent) {
     if ((e.target as Element).closest("input, button")) return;
     const item = itemAt(e.target);
-    if (item) activate(item);
+    if (item?.kind === "scene") onSelect(item.id, e.ctrlKey || e.metaKey);
+    else if (item) activate(item);
+  }
+
+  function onTreeAuxclick(e: MouseEvent) {
+    const item = e.button === 1 ? itemAt(e.target) : undefined;
+    if (item?.kind === "scene") onSelect(item.id, true);
   }
 
   function onTreeDblclick(e: MouseEvent) {
@@ -216,6 +223,7 @@
 
   function rowMenu(item: Item): MenuItem[] {
     const rename = { label: "Rename", keys: "F2", action: () => startRename(item) };
+    const openInTab = { label: "Open in new tab", keys: "Ctrl+click", action: () => onSelect(item.id, true) };
     const { chapters } = manifest;
     if (item.kind === "book") {
       const titles = chapters.map((c) => c.title);
@@ -229,6 +237,7 @@
     if (item.kind === "sketches") return [{ label: "New sketch", keys: "Ctrl+Alt+K", action: onAddSketch }];
     if (item.kind === "scene" && item.ci === SKETCHES_AT) {
       return [
+        openInTab,
         rename,
         {
           label: "Move to chapter…",
@@ -250,6 +259,7 @@
     const first = item.ci === 0 && (item.kind === "chapter" || item.si === 0);
     const last = lastChapter && (item.kind === "chapter" || item.si === chapters[item.ci].scenes.length - 1);
     return [
+      ...(item.kind === "scene" ? [openInTab] : []),
       rename,
       ...(item.kind === "chapter" ? [{ label: "New scene", action: () => onAddScene(item.ci) }] : []),
       { label: "Move up", keys: "Alt+↑", separated: true, disabled: first, action: () => move(item, -1) },
@@ -539,6 +549,8 @@
     aria-label="Manuscript"
     bind:this={tree}
     onclick={onTreeClick}
+    onmousedown={(e) => e.button === 1 && e.preventDefault()}
+    onauxclick={onTreeAuxclick}
     ondblclick={onTreeDblclick}
     onkeydown={onTreeKeydown}
     oncontextmenu={onContextmenu}

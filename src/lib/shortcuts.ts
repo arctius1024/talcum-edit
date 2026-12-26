@@ -21,6 +21,9 @@ export type ShortcutId =
   | "notes"
   | "statistics"
   | "binder"
+  | "nextTab"
+  | "previousTab"
+  | "closeTab"
   | "inspector"
   | "review"
   | "typewriter"
@@ -135,7 +138,22 @@ export const SHORTCUTS: Shortcut[] = [
     group: "View",
     matches: ctrl("w", { alt: true, code: "KeyW" }),
   },
-  { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder and view buttons", group: "View", matches: ctrl("\\") },
+  { id: "binder", keys: "Ctrl+\\", description: "Show or hide the binder, tabs and view buttons", group: "View", matches: ctrl("\\") },
+  {
+    id: "nextTab",
+    keys: "Ctrl+Tab",
+    description: "Next tab",
+    group: "View",
+    matches: ctrl("tab", { code: "Tab" }),
+  },
+  {
+    id: "previousTab",
+    keys: "Ctrl+Shift+Tab",
+    description: "Previous tab",
+    group: "View",
+    matches: ctrl("tab", { shift: true, code: "Tab" }), // GTK has its own `key` for Shift+Tab
+  },
+  { id: "closeTab", keys: "Ctrl+W", description: "Close the tab", group: "View", matches: ctrl("w") },
   {
     id: "inspector",
     keys: "Ctrl+Alt+I",
@@ -168,6 +186,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "↑ / ↓", description: "Previous or next row", group: "Binder" },
   { keys: "→ / ←", description: "Expand or collapse a chapter", group: "Binder" },
   { keys: "Enter", description: "Open the scene", group: "Binder" },
+  { keys: "Ctrl+click", description: "Open the scene in a new tab", group: "Binder" },
   { keys: "F2", description: "Rename", group: "Binder" },
   { keys: "Alt+↑ / Alt+↓", description: "Move the scene or chapter", group: "Binder" },
   { keys: "Delete", description: "Move to the trash", group: "Binder" },

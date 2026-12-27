@@ -1,0 +1,51 @@
+# Builds the Linux packages. A version tag (v1.2.3) puts them in a draft release, to
+# look over and publish by hand; a manual run only keeps them with the run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # The oldest system the packages should run on: they need its glibc or newer.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      # The runner has no FUSE, which the bundling tools (AppImages) would use.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version
+        run: scripts/check-version.sh "${GITHUB_REF_NAME}"
+        if: github.ref_type == 'tag'
+      - uses: ./.github/actions/setup
+      - name: Build the deb and rpm packages
+        run: npm run tauri build -- --bundles deb,rpm
+      - name: Build the AppImage
+        run: scripts/build-appimage.sh
+      - name: Collect the packages
+        run: |
+          mkdir dist
+          cp src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm,appimage/*.AppImage} dist/
+          cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: talcum-linux
+          path: dist
+          if-no-files-found: error
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${GITHUB_REF_NAME}" dist/* --draft --verify-tag
+          --generate-notes --title "Talcum ${GITHUB_REF_NAME#v}"

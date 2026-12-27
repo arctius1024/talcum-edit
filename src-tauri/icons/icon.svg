@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Talcum: a page turning to powder</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b26d3b"/>
+      <stop offset="1" stop-color="#7d4520"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#tile)"/>
+  <g transform="translate(-42 0)">
+    <path fill="#fbfaf7" d="M340 176H602L724 298V560C716 640 664 668 640 716C612 772 596 800 560 848H340A40 40 0 0 1 300 808V216A40 40 0 0 1 340 176Z"/>
+    <path fill="#dccbb5" d="M602 176L724 298H642A40 40 0 0 1 602 258Z"/>
+    <g stroke="#9a5b2f" stroke-width="34" stroke-linecap="round">
+      <path d="M384 392H640M384 494H640M384 596H590M384 698H510"/>
+    </g>
+    <g fill="#fbfaf7">
+      <circle cx="637" cy="824" r="28"/>
+      <circle cx="652" cy="751" r="23"/>
+      <circle cx="657" cy="895" r="14"/>
+      <circle cx="686" cy="695" r="29"/>
+      <circle cx="695" cy="908" r="13"/>
+      <circle cx="696" cy="869" r="15"/>
+      <circle cx="702" cy="769" r="24"/>
+      <circle cx="709" cy="828" r="17"/>
+      <circle cx="723" cy="886" r="12"/>
+      <circle cx="736" cy="915" r="8"/>
+      <circle cx="742" cy="709" r="17"/>
+      <circle cx="748" cy="875" r="9"/>
+      <circle cx="751" cy="761" r="13"/>
+      <circle cx="752" cy="806" r="17"/>
+      <circle cx="759" cy="910" r="7"/>
+      <circle cx="768" cy="734" r="14"/>
+      <circle cx="779" cy="866" r="9"/>
+      <circle cx="781" cy="838" r="8"/>
+      <circle cx="788" cy="921" r="3"/>
+      <circle cx="790" cy="900" r="6"/>
+      <circle cx="793" cy="679" r="21"/>
+      <circle cx="802" cy="912" r="4"/>
+      <circle cx="808" cy="887" r="4"/>
+      <circle cx="810" cy="800" r="8"/>
+      <circle cx="813" cy="731" r="15"/>
+      <circle cx="813" cy="774" r="10"/>
+      <circle cx="816" cy="870" r="5"/>
+      <circle cx="816" cy="837" r="7"/>
+      <circle cx="835" cy="871" r="5"/>
+      <circle cx="837" cy="842" r="5"/>
+      <circle cx="841" cy="681" r="17"/>
+      <circle cx="844" cy="769" r="7"/>
+      <circle cx="848" cy="805" r="7"/>
+      <circle cx="852" cy="845" r="5"/>
+      <circle cx="859" cy="740" r="8"/>
+      <circle cx="859" cy="830" r="5"/>
+      <circle cx="865" cy="774" r="8"/>
+      <circle cx="867" cy="716" r="9"/>
+      <circle cx="877" cy="794" r="6"/>
+      <circle cx="880" cy="810" r="4"/>
+      <circle cx="881" cy="753" r="8"/>
+      <circle cx="893" cy="766" r="5"/>
+      <circle cx="900" cy="748" r="5"/>
+      <circle cx="902" cy="721" r="6"/>
+      <circle cx="914" cy="737" r="5"/>
+      <circle cx="916" cy="703" r="6"/>
+    </g>
+  </g>
+</svg>

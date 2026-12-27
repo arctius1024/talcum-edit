@@ -1,7 +1,8 @@
 {
   "name": "talcum",
-  "version": "0.1.0",
-  "description": "",
+  "version": "0.9.0",
+  "private": true,
+  "description": "A markdown editor for long-form writing",
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"
@@ -15,7 +16,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",

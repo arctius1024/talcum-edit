@@ -1,4 +1,4 @@
-# Talcum
+# <img src="src-tauri/icons/icon.svg" width="40" alt=""> Talcum
 
 A local-first markdown editor for long-form writing.
 
@@ -76,6 +76,19 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 | `Ctrl+F` | Find / replace in scene |
 | `Ctrl+Enter` / `Ctrl+click` | Open the `[[link]]` |
 
+## Installing
+
+Packages for 64-bit Linux (x86-64) are on the
+[releases page](https://github.com/arctius1024/talcum-edit/releases). They need a distribution from about
+2024 or later (glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40).
+
+- **AppImage**, for any of them: `chmod +x Talcum_*.AppImage`, then run it
+- **deb** (Debian, Ubuntu): `sudo apt install ./Talcum_*.deb`
+- **rpm** (Fedora): `sudo dnf install ./Talcum-*.rpm`
+
+Spellchecking uses the Hunspell dictionaries installed on your system, such as `hunspell-en-us` (Debian,
+Ubuntu) or `hunspell-en-US` (Fedora).
+
 ## Development
 
 Prerequisites: Rust (stable), Node.js, and the
@@ -92,3 +105,7 @@ npm run tauri build    # build release bundles
 ```
 
 Recommended editor setup: VS Code with the Svelte, Tauri, and rust-analyzer extensions.
+
+## License
+
+Talcum is free software under the [GNU General Public License](LICENSE), version 3 or later.

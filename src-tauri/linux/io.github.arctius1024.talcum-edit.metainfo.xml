@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.arctius1024.talcum-edit</id>
+  <name>Talcum</name>
+  <summary>Write novels and other long texts in markdown</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.arctius1024">
+    <name>Sean Sawyer</name>
+  </developer>
+  <description>
+    <p>
+      Talcum is an editor for long-form writing. A project is a plain folder with one
+      markdown file per scene and note, so the manuscript stays readable without Talcum.
+    </p>
+    <ul>
+      <li>Chapters and scenes in a tree, on a corkboard or as an outline</li>
+      <li>Notes for characters, places and research, linked to scenes</li>
+      <li>Snapshots, automatic backups, and a trash instead of deleting</li>
+      <li>Word goals and writing statistics</li>
+      <li>Export to Word, PDF, EPUB and markdown (some need Pandoc and LibreOffice)</li>
+    </ul>
+    <p>Talcum works offline and needs no account.</p>
+  </description>
+  <launchable type="desktop-id">Talcum.desktop</launchable>
+  <icon type="stock">talcum</icon>
+  <url type="homepage">https://github.com/arctius1024/talcum-edit</url>
+  <url type="bugtracker">https://github.com/arctius1024/talcum-edit/issues</url>
+  <url type="vcs-browser">https://github.com/arctius1024/talcum-edit</url>
+  <provides>
+    <binary>talcum</binary>
+  </provides>
+  <categories>
+    <category>Office</category>
+  </categories>
+  <branding>
+    <color type="primary" scheme_preference="light">#ead9c4</color>
+    <color type="primary" scheme_preference="dark">#7d4520</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+</component>

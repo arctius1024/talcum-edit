@@ -13,6 +13,7 @@
 
 mod ai;
 mod backup;
+mod desktop;
 mod docx;
 mod export;
 mod import;
@@ -459,6 +460,8 @@ fn stash_version(root: String, file: String, content: String, label: String) -> 
 pub fn run() {
     // Must come first: it sets an environment variable before threads start.
     let spell_state = spell::init();
+    let context = tauri::generate_context!();
+    desktop::adopt_old_folders(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -520,7 +523,7 @@ pub fn run() {
             spell::write_dictionary,
             spell::sync_learned_words,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {

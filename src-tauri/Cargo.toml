@@ -1,9 +1,12 @@
 [package]
 name = "talcum"
-version = "0.1.0"
+version = "0.9.0"
 description = "A markdown editor for long-form writing"
 authors = ["Sean Sawyer"]
 edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/arctius1024/talcum-edit"
+publish = false
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

@@ -78,6 +78,10 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-25 | No parts or multiple books for now | Two levels are enough for current use; keeps the binder and scene headings simple. |
 | 2026-12-25 | Sketches are scenes in a `sketches` list in the manifest, with their text in `scenes/` | Giving a sketch a place in the book only changes the manifest, so its snapshots, review and details stay with it. The cost: a version of Talcum from before sketches drops the list when it saves (the files stay in `scenes/`). |
 | 2026-12-25 | Opening something reuses one temporary tab, until it is edited or kept | Reading through a book would otherwise leave a tab per scene. Tabs are kept in `localStorage`, as folds are: what is open is about this computer, not the project. |
+| 2026-12-27 | App identifier `io.github.arctius1024.talcum-edit` instead of `dev.talcum.app` | Flathub allows neither identifiers ending in `.app` nor domains the author doesn't control. Changed before the first release, while only one installation has to be moved. |
+| 2026-12-27 | GPL-3.0-or-later | Modified versions that are distributed stay open source. |
+| 2026-12-27 | AppImage, deb and rpm through GitHub Releases first; Flathub later | Flathub doesn't accept manifests made with AI help, so that one is written by hand. |
+| 2026-12-27 | The AppImage bundles Enchant's Hunspell plugin and a patched path to it | Enchant looks for plugins at an absolute path of the build machine; without this there is no spellchecking on distributions that keep them elsewhere. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -529,9 +533,40 @@ Renumbering (done):
 
 ### Phase 5 — Distribution
 
-- [ ] App icon and branding
-- [ ] AppImage and Flatpak (Flathub) packaging
-- [ ] CI builds (GitHub Actions) for Linux; macOS/Windows once tested
+- [x] App icon and branding
+- [x] AppImage, deb and rpm packages
+- [x] CI builds (GitHub Actions) for Linux
+- [ ] macOS/Windows builds, once tested
+- [ ] Flatpak (Flathub): the manifest and submission have to be written by hand
+
+Distribution (done):
+
+- **Icon:** a page turning to powder, `src-tauri/icons/icon.svg`. The other sizes are
+  made from it with `npx tauri icon src-tauri/icons/icon.svg -o src-tauri/icons` (delete
+  the `android` and `ios` folders it adds); `static/favicon.png` is the 128 px one.
+- **App identifier** `io.github.arctius1024.talcum-edit`, matching the repository as
+  Flathub requires. Settings, tabs and folds kept under the old one (`dev.talcum.app`)
+  are moved at the first start.
+- **License:** GPL-3.0-or-later.
+- **Packages** are built on Ubuntu 24.04, so they need glibc 2.39 or newer. Deb and rpm
+  recommend Pandoc and LibreOffice for exporting.
+- **AppImage:** built by `scripts/build-appimage.sh`, which adds Enchant's Hunspell
+  plugin; spellchecking uses the dictionaries installed on the system. Pandoc and
+  LibreOffice run without the AppImage's environment, or they would load its libraries.
+- **CI** checks every push to `main` and pull request.
+
+Releasing:
+
+1. Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`
+   and `src-tauri/Cargo.toml` (then `cargo check`, for `Cargo.lock`).
+2. Commit, then tag it `v<version>` and push the tag. The tag must match those files.
+3. The Release workflow puts the packages in a draft release; try them, then publish it.
+
+Flathub (open): its rules (December 2026) don't allow AI-generated or AI-assisted
+manifests, or submissions opened or written with AI tools, and generated code in the
+app must be disclosed. The identifier and AppStream metadata (`src-tauri/linux/`) are
+ready; the metadata still needs screenshots and a release entry. In the sandbox, Pandoc
+and LibreOffice on the system aren't reachable, so export needs a solution first.
 
 ## Known limitations / tech debt
 

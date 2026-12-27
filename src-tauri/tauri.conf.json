@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Talcum",
-  "version": "0.1.0",
-  "identifier": "dev.talcum.app",
+  "version": "0.9.0",
+  "identifier": "io.github.arctius1024.talcum-edit",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -31,6 +31,44 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "category": "Productivity",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/arctius1024/talcum-edit",
+    "publisher": "Sean Sawyer",
+    "copyright": "Copyright (C) 2026 Sean Sawyer",
+    "shortDescription": "A markdown editor for long-form writing",
+    "longDescription": "Talcum is a local-first markdown editor for novels and other long texts. A project is a plain folder with one markdown file per scene and note.",
+    "linux": {
+      "deb": {
+        "section": "editors",
+        "recommends": [
+          "pandoc",
+          "libreoffice-writer",
+          "hunspell-en-us"
+        ],
+        "files": {
+          "/usr/share/metainfo/io.github.arctius1024.talcum-edit.metainfo.xml": "linux/io.github.arctius1024.talcum-edit.metainfo.xml",
+          "/usr/share/icons/hicolor/scalable/apps/talcum.svg": "icons/icon.svg"
+        }
+      },
+      "rpm": {
+        "recommends": [
+          "pandoc",
+          "libreoffice-writer"
+        ],
+        "files": {
+          "/usr/share/metainfo/io.github.arctius1024.talcum-edit.metainfo.xml": "linux/io.github.arctius1024.talcum-edit.metainfo.xml",
+          "/usr/share/icons/hicolor/scalable/apps/talcum.svg": "icons/icon.svg"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/io.github.arctius1024.talcum-edit.metainfo.xml": "linux/io.github.arctius1024.talcum-edit.metainfo.xml",
+          "/usr/share/icons/hicolor/scalable/apps/talcum.svg": "icons/icon.svg"
+        }
+      }
+    }
   }
 }

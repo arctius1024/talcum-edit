@@ -19,6 +19,7 @@ npm run build                          # frontend production build
 (cd src-tauri && cargo test)           # backend unit tests
 (cd src-tauri && cargo clippy)         # lint — keep warning-free
 npm run tauri build                    # release bundles
+scripts/build-appimage.sh              # the AppImage as released (on Ubuntu 24.04, as CI does)
 ```
 
 Linux build deps (Fedora): `webkit2gtk4.1-devel libsoup3-devel javascriptcoregtk4.1-devel libappindicator-gtk3-devel`.
@@ -43,9 +44,13 @@ src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a
 src-tauri/src/import.rs     markdown importer: a file split at `---` or headings, or a folder; never writes the source
 src-tauri/src/export.rs     compiles the manuscript to markdown, DOCX/EPUB (Pandoc) or PDF (DOCX via LibreOffice)
 src-tauri/src/docx.rs       manuscript format for Word: reference document, title page, document properties
+src-tauri/src/desktop.rs    moves folders of the old app identifier, runs system programs outside the AppImage's environment
 src-tauri/assets/           Word styles and EPUB stylesheet, compiled in
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
+src-tauri/linux/            AppStream metadata for the packages
+scripts/                    AppImage build (adds the spellchecker), release version check
+.github/                    CI (checks) and Release (packages, draft release for v* tags)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
 src/lib/wordcount.ts        word counting (must match Rust count_words)
 src/lib/snapshots.ts        auto-snapshot policy (large deletion threshold), labels, time formatting
@@ -129,6 +134,8 @@ src/app.css                 theme variables; light default, dark/sepia via :root
 - **CodeMirror:** never `dispatch` from inside an update listener — use
   `EditorState.transactionExtender` or state fields. Extensions that toggle
   at runtime go in a `Compartment`.
+- **Running other programs** (Pandoc, LibreOffice): pass the `Command` through
+  `desktop::outside_appimage`, or it loads the AppImage's libraries.
 - **Platform-specific Rust** behind `#[cfg(target_os = "...")]`; keep other
   platforms compiling.
 - Match existing comment density: doc comments on commands and non-obvious

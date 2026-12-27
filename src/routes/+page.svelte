@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { dirname, join } from "@tauri-apps/api/path";
   import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import AiDialog from "#lib/AiDialog.svelte";
@@ -713,9 +714,13 @@
     exportResult = null;
     exportError = "";
     try {
+      // Beside the project: without a folder, an AppImage's dialog starts inside the image.
+      const suggested =
+        exportPaths[options.format] ??
+        (await join(await dirname(projectRoot), `${exportName(manifest.title)}.${format?.extension ?? options.format}`));
       const target = await save({
         title: "Export manuscript",
-        defaultPath: exportPaths[options.format] ?? `${exportName(manifest.title)}.${format?.extension ?? options.format}`,
+        defaultPath: suggested,
         filters: format && [{ name: format.name, extensions: [format.extension] }],
       });
       if (!target || root !== projectRoot) return;

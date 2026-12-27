@@ -447,7 +447,7 @@ impl Drop for TempDir {
 fn run(command: &mut Command, name: &str, dir: &TempDir) -> CmdResult<Vec<String>> {
     // A file rather than a pipe, which could fill up and block.
     let log = dir.0.join("log.txt");
-    let mut child = command
+    let mut child = crate::desktop::outside_appimage(command)
         .current_dir(&dir.0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

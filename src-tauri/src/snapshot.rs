@@ -153,7 +153,7 @@ fn trash_file(root: &Path, dir: &Path, id: &str) -> CmdResult<()> {
         .map(|n| n.to_string_lossy())
         .unwrap_or_default();
     let dest = trash_dir(root)?.join(format!("{}-{stem}.snapshot-{id}.md", crate::unix_stamp()));
-    match fs::rename(&src, dest) {
+    match crate::rename(&src, dest) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         r => r.map_err(err),
     }

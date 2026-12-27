@@ -1,0 +1,2 @@
+# The same files everywhere: scripts, tests and embedded files expect plain line feeds.
+* text=auto eol=lf

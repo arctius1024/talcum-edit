@@ -105,7 +105,10 @@ pub fn refuse_backup(root: &Path) -> CmdResult<()> {
     // Resolved so that e.g. a symlink or trailing `..` can't hide a backup.
     let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     if is_backup(&root) {
-        return Err(format!("{IS_BACKUP} {} is a backup", root.display()));
+        return Err(format!(
+            "{IS_BACKUP} {} is a backup",
+            crate::plain_path(&root).display()
+        ));
     }
     if root.join(MARKER_FILE).exists() {
         return Err("This folder holds backups. Choose one of the dated folders inside it.".into());
@@ -264,7 +267,7 @@ fn prune(dir: &Path, current: &str) -> CmdResult<()> {
         if name != current {
             // Renamed first, so an interrupted removal doesn't look like a backup.
             let doomed = dir.join(format!("{TMP_PREFIX}0-{name}"));
-            fs::rename(dir.join(name), &doomed).map_err(err)?;
+            crate::rename(dir.join(name), &doomed).map_err(err)?;
             fs::remove_dir_all(&doomed).map_err(err)?;
         }
     }
@@ -300,7 +303,7 @@ fn resolve(root: &str, folder: &str) -> CmdResult<(PathBuf, PathBuf)> {
     if base.starts_with(&root) {
         return Err("The backup folder can't be inside the project.".into());
     }
-    Ok((root, base))
+    Ok((crate::plain_path(&root), crate::plain_path(&base)))
 }
 
 /// Backs up the project into `folder`, named `name` (the frontend's local
@@ -340,7 +343,7 @@ fn back_up(root: &Path, base: &Path, name: &str) -> CmdResult<bool> {
     let copied = fs::create_dir(&tmp)
         .map_err(err)
         .and_then(|()| copy_project(root, &tmp))
-        .and_then(|()| fs::rename(&tmp, &dest).map_err(err));
+        .and_then(|()| crate::rename(&tmp, &dest).map_err(err));
     if let Err(e) = copied {
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);

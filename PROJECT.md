@@ -540,7 +540,8 @@ Renumbering (done):
 - [x] CI builds (GitHub Actions) for Linux
 - [x] Desktop integration for KDE and GNOME
 - [x] macOS build
-- [ ] Windows build, once tested
+- [ ] Windows build: written and tested automatically, still to be tried by hand
+- [ ] Signing for Windows, so SmartScreen doesn't warn about the installer
 - [ ] Signing for macOS (Apple Developer Program), so it opens without a detour
 - [ ] Flatpak (Flathub): the manifest and submission have to be written by hand
 
@@ -595,6 +596,26 @@ macOS (done; tested on macOS 27, needs 13.3 or later):
   on ⌥⌘Y, as ⌥⌘H hides other apps.
 - **Spelling** is checked by macOS, without a language or dictionary per project.
 - `talcum.json` doesn't open from the Finder: file types go by extension there.
+
+Windows (on the `windows` branch until it has been tried by hand):
+
+- **Installer** (NSIS) for the current user, without administrator rights. It fetches
+  Microsoft's WebView2 if the system lacks it. The Release workflow installs it and tries
+  it out (`scripts/smoke-test-windows.ps1`: types, opens a second project, closes, checks
+  that the text was saved, uninstalls).
+- **Not signed,** so SmartScreen warns about it.
+- **One instance,** as on Linux, through Tauri's single-instance plugin.
+- **Files in use:** Windows refuses to replace a file another program has open, such as a
+  virus scanner or OneDrive, so `rename` in `lib.rs` tries again for about half a second.
+- **Paths:** `fs::canonicalize` gives the form `\\?\C:\…`. Resolved paths are compared in
+  it, but shown, stored and passed on without it (`plain_path`).
+- **Names:** note titles can't be ones Windows reserves (`CON`, `NUL`, `COM1`, …), on any
+  system, so that projects can move between them.
+- **AltGr** is not taken for Ctrl+Alt, as it types letters on many keyboards.
+- **Spelling** is checked by WebView2, without a language or dictionary per project.
+- `talcum.json` doesn't open from Explorer: file types go by extension there.
+- The backend can be checked from Linux with the `x86_64-pc-windows-gnu` target and Wine
+  (with a UTF-8 locale); releases are built with Microsoft's tools.
 
 Releasing:
 

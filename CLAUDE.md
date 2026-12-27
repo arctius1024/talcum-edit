@@ -49,8 +49,9 @@ src-tauri/src/menu.rs       macOS menu bar; its Quit closes the window so that e
 src-tauri/assets/           Word styles and EPUB stylesheet, compiled in
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
+src-tauri/windows/          manifest linked into the Windows app and its tests
 src-tauri/linux/            menu entry, project file type and AppStream metadata, named by the app identifier
-scripts/                    AppImage build (adds the spellchecker), trial run of the macOS app, release version check
+scripts/                    AppImage build (adds the spellchecker), trial runs of the macOS and Windows apps, release version check
 .github/                    CI (checks) and Release (packages, draft release for v* tags)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
 src/lib/wordcount.ts        word counting (must match Rust count_words)
@@ -138,7 +139,11 @@ src/app.css                 theme variables; light default, dark/sepia via :root
   `EditorState.transactionExtender` or state fields. Extensions that toggle
   at runtime go in a `Compartment`.
 - **Running other programs** (Pandoc, LibreOffice): pass the `Command` through
-  `desktop::outside_appimage`, or it loads the AppImage's libraries.
+  `desktop::system_program`, or it loads the AppImage's libraries, and opens a terminal
+  window on Windows.
+- **Renaming** files goes through `rename` in `lib.rs` (Windows needs retries). Paths from
+  `fs::canonicalize` are for comparing; use `plain_path` or `dunce` before showing, storing
+  or passing them on.
 - **Platform-specific Rust** behind `#[cfg(target_os = "...")]`; keep other
   platforms compiling.
 - Match existing comment density: doc comments on commands and non-obvious

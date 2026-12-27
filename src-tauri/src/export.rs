@@ -417,6 +417,18 @@ fn find_program(names: &[&str]) -> Option<PathBuf> {
             .map(PathBuf::from),
         );
     }
+    // Their installers don't all add themselves to the PATH, and Talcum only sees it as
+    // it was when Talcum started.
+    if cfg!(windows) {
+        for (var, dir) in [
+            ("ProgramFiles", r"LibreOffice\program"),
+            ("ProgramFiles", "Pandoc"),
+            ("LOCALAPPDATA", "Pandoc"),
+            ("LOCALAPPDATA", r"Microsoft\WinGet\Links"),
+        ] {
+            dirs.extend(std::env::var_os(var).map(|base| Path::new(&base).join(dir)));
+        }
+    }
     names.iter().find_map(|name| {
         dirs.iter()
             .map(|dir| dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
@@ -438,6 +450,7 @@ struct TempDir(PathBuf);
 impl TempDir {
     fn new() -> CmdResult<TempDir> {
         let path = std::env::temp_dir().join(format!("talcum-export-{}", new_id()));
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -460,7 +473,7 @@ impl Drop for TempDir {
 fn run(command: &mut Command, name: &str, dir: &TempDir) -> CmdResult<Vec<String>> {
     // A file rather than a pipe, which could fill up and block.
     let log = dir.0.join("log.txt");
-    let mut child = crate::desktop::outside_appimage(command)
+    let mut child = crate::desktop::system_program(command)
         .current_dir(&dir.0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -567,11 +580,11 @@ fn convert(
     let office = libreoffice().ok_or("LibreOffice is not installed; it is needed for PDF.")?;
     dir.write("out.docx", &contents)?;
     // Its own profile: with the usual one it would hand over to an open LibreOffice.
-    let mut profile = OsString::from("-env:UserInstallation=file://");
-    profile.push(dir.0.join("profile"));
+    let profile = tauri::Url::from_directory_path(dir.0.join("profile"))
+        .map_err(|()| "The temporary folder can't be used.")?;
     run(
         Command::new(office)
-            .arg(profile)
+            .arg(format!("-env:UserInstallation={profile}"))
             .args(["--headless", "--convert-to", "pdf", "out.docx"]),
         "LibreOffice",
         &dir,
@@ -664,9 +677,10 @@ mod tests {
     /// A project with the given chapters: title and scene texts.
     fn project(chapters: &[(&str, &[&str])]) -> (PathBuf, Manifest) {
         let base = std::env::temp_dir().join(format!("talcum-export-test-{}", new_id()));
-        let root = base.join("The *Storm* & Co");
+        let root = base.join("The Störm & Co");
         crate::open_project(root.to_string_lossy().into_owned()).unwrap();
         let mut manifest = load_manifest(&root).unwrap();
+        manifest.title = "The *Storm* & Co".into();
         manifest.chapters = chapters
             .iter()
             .map(|(title, scenes)| Chapter {
@@ -938,6 +952,19 @@ mod tests {
             nav.contains(">One</a>") && nav.contains(">Two</a>"),
             "{nav}"
         );
+        clean_up(&root);
+    }
+
+    /// Needs Pandoc and LibreOffice, so passes without testing anything without them.
+    #[test]
+    fn exports_pdf() {
+        if pandoc().is_none() || libreoffice().is_none() {
+            eprintln!("skipped: Pandoc or LibreOffice is not installed");
+            return;
+        }
+        let (root, _) = project(&[("One", &["Text."])]);
+        let (bytes, _) = export_to(&root, &options("pdf"), "out.pdf");
+        assert!(bytes.starts_with(b"%PDF"));
         clean_up(&root);
     }
 

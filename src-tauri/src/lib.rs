@@ -213,10 +213,43 @@ fn count_words(text: &str) -> usize {
 /// Resolves a scene file name inside the project, rejecting anything that
 /// could escape the scenes directory.
 fn scene_path(root: &Path, file: &str) -> CmdResult<PathBuf> {
-    if file.is_empty() || file.starts_with('.') || file.contains(['/', '\\']) {
+    if file.is_empty() || file.starts_with('.') || file.contains(['/', '\\']) || names_drive(file) {
         return Err(format!("invalid scene file name: {file:?}"));
     }
     Ok(root.join(SCENES_DIR).join(file))
+}
+
+/// Whether Windows would read `name` as being on another drive (`C:x.md`) or as a
+/// hidden stream of a file (`x.md:y`).
+fn names_drive(name: &str) -> bool {
+    cfg!(windows) && name.contains(':')
+}
+
+/// `path` as people write it: Windows resolves paths to the form `\\?\C:\…`, which
+/// other programs may not take. Compare resolved paths before this, not after.
+fn plain_path(path: &Path) -> PathBuf {
+    dunce::simplified(path).to_path_buf()
+}
+
+/// Renames a file or folder. On Windows that fails while another program, such as a
+/// virus scanner or a sync client, has it open, usually for a moment: try again.
+fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> std::io::Result<()> {
+    /// `ERROR_ACCESS_DENIED`, `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+    const IN_USE: [i32; 3] = [5, 32, 33];
+    let mut wait = 10;
+    loop {
+        match fs::rename(&from, &to) {
+            Err(e)
+                if cfg!(windows)
+                    && wait < 500
+                    && e.raw_os_error().is_some_and(|code| IN_USE.contains(&code)) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait *= 2;
+            }
+            result => return result,
+        }
+    }
 }
 
 /// Resolves the file name of a scene, or the project path of a note (`notes/…`).
@@ -236,7 +269,8 @@ fn write_atomic(path: &Path, contents: &[u8]) -> CmdResult<()> {
     let mut f = File::create(&tmp).map_err(err)?;
     f.write_all(contents).map_err(err)?;
     f.sync_all().map_err(err)?;
-    fs::rename(&tmp, path).map_err(err)
+    drop(f);
+    rename(&tmp, path).map_err(err)
 }
 
 fn load_manifest(root: &Path) -> CmdResult<Manifest> {
@@ -479,7 +513,11 @@ pub fn run() {
     if !cfg!(debug_assertions) {
         desktop::adopt_old_folders(&context.config().identifier);
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Must be the first plugin: it ends a second Talcum before that does anything.
+    #[cfg(windows)]
+    let builder = builder.plugin(desktop::single_instance());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(spell_state)

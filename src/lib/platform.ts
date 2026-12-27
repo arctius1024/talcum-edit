@@ -2,9 +2,12 @@
 
 export const IS_MAC = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac");
 
-/** Whether the key for shortcuts is held: Cmd on macOS, where Ctrl moves the cursor, else Ctrl. */
+/**
+ * Whether the key for shortcuts is held: Cmd on macOS, where Ctrl moves the cursor, else Ctrl.
+ * Not AltGr, which Windows can report as Ctrl+Alt: it types letters such as ś and ó.
+ */
 export function modKey(e: KeyboardEvent | MouseEvent) {
-  return IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey || e.metaKey;
+  return IS_MAC ? e.metaKey && !e.ctrlKey : (e.ctrlKey || e.metaKey) && !e.getModifierState("AltGraph");
 }
 
 const SYMBOLS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧", Tab: "⇥", Enter: "↩" };

@@ -86,16 +86,20 @@ pub fn project_argument() -> Option<String> {
     let dir = std::env::var_os("OWD")
         .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok())?;
-    let project = project_folder(&dir, &arg);
+    named_project(&dir, &arg)
+}
+
+fn named_project(dir: &Path, arg: &OsStr) -> Option<String> {
+    let project = project_folder(dir, arg);
     if project.is_none() {
-        eprintln!("{} is not a Talcum project", Path::new(&arg).display());
+        eprintln!("{} is not a Talcum project", Path::new(arg).display());
     }
     project
 }
 
 /// Only existing projects: opening any other folder would create one in it.
 fn project_folder(dir: &Path, arg: &OsStr) -> Option<String> {
-    let path = std::fs::canonicalize(dir.join(arg)).ok()?;
+    let path = dunce::canonicalize(dir.join(arg)).ok()?;
     let folder = if path.file_name() == Some(OsStr::new(MANIFEST_FILE)) {
         path.parent()?
     } else {
@@ -105,6 +109,27 @@ fn project_folder(dir: &Path, arg: &OsStr) -> Option<String> {
         return None;
     }
     folder.to_str().map(str::to_owned)
+}
+
+/// Only one Talcum runs at a time; starting it again brings its window to the front
+/// and opens the project it was started with.
+#[cfg(windows)]
+pub fn single_instance() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    use tauri::{Emitter, Manager};
+    tauri_plugin_single_instance::init(|app, args, dir| {
+        let project = args
+            .get(1)
+            .and_then(|arg| named_project(Path::new(&dir), OsStr::new(arg)));
+        if project.is_some() {
+            let requested = app.state::<Requested>();
+            *requested.0.lock().unwrap_or_else(|e| e.into_inner()) = project;
+            let _ = app.emit("open-project", ());
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -258,7 +283,7 @@ pub async fn set_menu_entry(app: tauri::AppHandle, add: bool) -> CmdResult<()> {
             ("update-desktop-database", "applications"),
             ("update-mime-database", "mime"),
         ] {
-            let _ = outside_appimage(Command::new(program).arg(data.join(dir))).output();
+            let _ = system_program(Command::new(program).arg(data.join(dir))).output();
         }
         Ok(())
     }
@@ -358,9 +383,15 @@ fn write_menu_entry(data: &Path, identifier: &str, entry: Option<&String>) -> Cm
 
 // ---- Running other programs ------------------------------------------------------
 
-/// Undoes the AppImage's changes to the environment for a program of the
-/// system, which would otherwise load the libraries bundled with Talcum.
-pub fn outside_appimage(command: &mut Command) -> &mut Command {
+/// Prepares running a program of the system. Undoes the AppImage's changes to the
+/// environment, or it would load the libraries bundled with Talcum. On Windows, keeps
+/// console programs such as Pandoc from opening a terminal window.
+pub fn system_program(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    }
     let Some(appdir) = std::env::var_os("APPDIR").filter(|d| Path::new(d).is_absolute()) else {
         return command;
     };
@@ -435,7 +466,7 @@ mod tests {
         std::fs::create_dir_all(base.join("novel")).unwrap();
         std::fs::create_dir_all(base.join("other")).unwrap();
         std::fs::write(base.join("novel/talcum.json"), "{}").unwrap();
-        let base = std::fs::canonicalize(base).unwrap();
+        let base = dunce::canonicalize(base).unwrap();
         let open = |arg: &str| project_folder(&base, OsStr::new(arg));
         let novel = base.join("novel").to_str().map(str::to_owned);
         assert_eq!(open("novel"), novel);

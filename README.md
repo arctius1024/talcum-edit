@@ -5,7 +5,7 @@ A local-first markdown editor for long-form writing.
 Projects are plain folders — one markdown file per scene and note, plus a `talcum.json`
 manifest for chapter/scene order — so your manuscript stays readable, diffable,
 and yours. Built with Tauri 2, Svelte 5, and CodeMirror 6. Release is linux
-only at this time - OSX and Windows versions may happen but won't have the
+only at this time - OSX and Windows versions are available but won't have the
 same level of usage testing as the Linux variant.
 
 ![Talcum's main window: chapters and scenes on the left, the open scene on the right](docs/talcum_main_screen.png)
@@ -85,7 +85,7 @@ On macOS, use Cmd instead of Ctrl (except for `Ctrl+Tab`) and Option instead of 
 
 ## Installing
 
-Packages for 64-bit Linux (x86-64) and an app for macOS are on the
+Packages for 64-bit Linux (x86-64), an app for macOS and an installer for Windows are on the
 [releases page](https://github.com/arctius1024/talcum-edit/releases). The Linux packages need a distribution from about
 2024 or later (glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40).
 
@@ -95,6 +95,9 @@ Packages for 64-bit Linux (x86-64) and an app for macOS are on the
 - **macOS** 13.3 or later, Intel or Apple silicon: open `Talcum_*_universal.dmg` and drag Talcum into
   Applications. It isn't signed by Apple, so macOS blocks it at first: start it once, then choose
   "Open Anyway" under System Settings → Privacy & Security
+- **Windows** 10 or 11, 64-bit: run `Talcum_*_x64-setup.exe`. It isn't signed, so SmartScreen may warn about
+  it: choose "More info", then "Run anyway". Exporting to Word, EPUB and PDF needs
+  [Pandoc](https://pandoc.org/installing.html), and PDF also [LibreOffice](https://www.libreoffice.org/download/)
 
 The deb and rpm add Talcum to the applications menu. With the AppImage, choose "Add to applications menu" on
 the welcome screen or in the project menu. A project can then be opened by double-clicking its `talcum.json`

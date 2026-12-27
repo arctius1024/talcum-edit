@@ -71,10 +71,7 @@ pub fn is_note(file: &str) -> bool {
 /// Resolves a note's path, rejecting anything that could escape `notes/`.
 pub fn note_path(root: &Path, file: &str) -> CmdResult<PathBuf> {
     let part_ok = |p: &str| {
-        !(p.is_empty()
-            || p.starts_with('.')
-            || p.contains(['\\', '\0'])
-            || (cfg!(windows) && p.contains(':')))
+        !(p.is_empty() || p.starts_with('.') || p.contains(['\\', '\0']) || crate::names_drive(p))
     };
     let valid = is_note(file) && file.ends_with(".md") && file.split('/').all(part_ok);
     if !valid {
@@ -105,6 +102,24 @@ fn check_title(title: &str) -> CmdResult<&str> {
     }
     if title.starts_with('.') || title.ends_with('.') {
         return Err("A note's title can't start or end with a dot.".into());
+    }
+    // Windows keeps these for devices, whatever the extension.
+    let stem = title.split('.').next().unwrap_or(title).trim_end();
+    let port = |prefix: &str| {
+        let bytes = stem.as_bytes();
+        bytes.len() == 4
+            && bytes[..3].eq_ignore_ascii_case(prefix.as_bytes())
+            && matches!(bytes[3], b'1'..=b'9')
+    };
+    if ["con", "prn", "aux", "nul"]
+        .iter()
+        .any(|d| stem.eq_ignore_ascii_case(d))
+        || port("com")
+        || port("lpt")
+    {
+        return Err(format!(
+            "A note can't be called “{title}”: Windows reserves that name."
+        ));
     }
     if title.len() > MAX_TITLE {
         return Err("That title is too long.".into());
@@ -249,7 +264,7 @@ fn rename(
     // What Talcum last saw moves along, so an outside edit is still noticed.
     let previous = watch.note_removed(root, file);
     watch.restore(root, &note.file, previous);
-    if let Err(e) = fs::rename(&from, &to) {
+    if let Err(e) = crate::rename(&from, &to) {
         watch.restore(root, file, previous);
         watch.restore(root, &note.file, None);
         return Err(err(e));
@@ -297,6 +312,16 @@ mod tests {
         let watch = SceneWatch::default();
         watch.reset(&root);
         (root, watch)
+    }
+
+    #[test]
+    fn refuses_titles_windows_reserves() {
+        for bad in ["CON", "nul", "Aux.old", "com1", "LPT9.x"] {
+            assert!(check_title(bad).is_err(), "{bad}");
+        }
+        for good in ["Conrad", "Com", "com10", "COM0", "Lpté", "Nula", "é"] {
+            assert!(check_title(good).is_ok(), "{good}");
+        }
     }
 
     #[test]

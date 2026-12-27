@@ -764,7 +764,7 @@ pub fn import_markdown(
         text.as_bytes().hash(&mut hasher);
     }
     let provenance = serde_json::json!({
-        "path": fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf()),
+        "path": dunce::canonicalize(source).unwrap_or_else(|_| source.to_path_buf()),
         "size": texts.iter().map(String::len).sum::<usize>(),
         "contentHash": format!("{:016x}", hasher.finish()),
         "importedAt": unix_stamp(),

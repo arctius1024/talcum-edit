@@ -116,7 +116,7 @@ pub fn trash_scene_file(
     }
     // Recorded first so the watcher doesn't report our own removal.
     let previous = watch.note_removed(root, file);
-    let result = fs::rename(&src, &dest).map_err(err);
+    let result = crate::rename(&src, &dest).map_err(err);
     if result.is_err() {
         watch.restore(root, file, previous);
         let _ = fs::remove_file(sidecar(&dest));
@@ -165,7 +165,7 @@ fn trash_note_file(watch: &SceneWatch, root: &Path, file: &str) -> CmdResult<()>
     }
     let dest = note_dest(root, file)?;
     let previous = watch.note_removed(root, file);
-    let result = fs::rename(&src, &dest).map_err(err);
+    let result = crate::rename(&src, &dest).map_err(err);
     if result.is_err() {
         watch.restore(root, file, previous);
         let _ = fs::remove_file(sidecar(&dest));
@@ -197,7 +197,7 @@ fn restore_note_file(watch: &SceneWatch, root: &Path, name: &str) -> CmdResult<S
     let dest = note_path(root, &file)?;
     fs::create_dir_all(dest.parent().ok_or("bad path")?).map_err(err)?;
     let previous = watch.note_read(root, &file, Some(&text));
-    if let Err(e) = fs::rename(&src, &dest) {
+    if let Err(e) = crate::rename(&src, &dest) {
         watch.restore(root, &file, previous);
         return Err(err(e));
     }
@@ -254,7 +254,11 @@ fn classify(name: &str) -> (u64, TrashKind, Option<String>, String) {
 
 /// Resolves a file name inside `.trash/`, rejecting anything that could escape it.
 fn trash_path(root: &Path, name: &str) -> CmdResult<PathBuf> {
-    if !name.ends_with(".md") || name.starts_with('.') || name.contains(['/', '\\']) {
+    if !name.ends_with(".md")
+        || name.starts_with('.')
+        || name.contains(['/', '\\'])
+        || crate::names_drive(name)
+    {
         return Err(format!("invalid trash item: {name:?}"));
     }
     Ok(root.join(TRASH_DIR).join(name))
@@ -358,7 +362,7 @@ fn restore(watch: &SceneWatch, root: &Path, name: &str) -> CmdResult<Restored> {
     let dest = scene_path(root, &file)?;
     fs::create_dir_all(dest.parent().ok_or("bad path")?).map_err(err)?;
     let previous = watch.note_read(root, &file, Some(text.as_bytes()));
-    if let Err(e) = fs::rename(&src, &dest) {
+    if let Err(e) = crate::rename(&src, &dest) {
         watch.restore(root, &file, previous);
         return Err(err(e));
     }

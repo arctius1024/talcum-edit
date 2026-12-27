@@ -1692,7 +1692,13 @@
 </script>
 
 <!-- Saves on losing focus too: quitting from the Dock on macOS doesn't close the window. -->
-<svelte:window onkeydown={onKeydown} onblur={() => flush()} />
+<!-- A file dropped anywhere but on the text must not make the webview open it in place of Talcum. -->
+<svelte:window
+  onkeydown={onKeydown}
+  onblur={() => flush()}
+  ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
+  ondrop={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
+/>
 
 {#snippet stat(label: string, value: number, goal: number | null, signed: boolean)}
   <span

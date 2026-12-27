@@ -45,11 +45,12 @@ src-tauri/src/import.rs     markdown importer: a file split at `---` or headings
 src-tauri/src/export.rs     compiles the manuscript to markdown, DOCX/EPUB (Pandoc) or PDF (DOCX via LibreOffice)
 src-tauri/src/docx.rs       manuscript format for Word: reference document, title page, document properties
 src-tauri/src/desktop.rs    desktop integration: single instance, projects opened from outside, native dialogs, AppImage menu entry; runs system programs outside the AppImage's environment
+src-tauri/src/menu.rs       macOS menu bar; its Quit closes the window so that everything is saved
 src-tauri/assets/           Word styles and EPUB stylesheet, compiled in
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
 src-tauri/linux/            menu entry, project file type and AppStream metadata, named by the app identifier
-scripts/                    AppImage build (adds the spellchecker), release version check
+scripts/                    AppImage build (adds the spellchecker), trial run of the macOS app, release version check
 .github/                    CI (checks) and Release (packages, draft release for v* tags)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs
 src/lib/wordcount.ts        word counting (must match Rust count_words)
@@ -87,6 +88,7 @@ src/lib/BackupDialog.svelte    backup folder/interval, backup list, restore a co
 src/lib/ImportDialog.svelte    import preview (how to split, chapters, word check) before choosing a folder
 src/lib/export.ts           export formats and choices, which scenes are included
 src/lib/ExportDialog.svelte    export options and contents, result of the export
+src/lib/platform.ts         macOS differences: Cmd instead of Ctrl, shortcuts written with its symbols
 src/lib/shortcuts.ts        every keyboard shortcut (keys, description, matcher); drives the F1 dialog
 src/lib/ShortcutsDialog.svelte F1 shortcut reference
 src/routes/+page.svelte     app state, autosave, project loading, binder operations, status bar
@@ -121,7 +123,8 @@ src/app.css                 theme variables; light default, dark/sepia via :root
   `imports`), not `$lib`, with explicit `.ts` extensions (`#lib/api.ts`).
 - **Keyboard shortcuts** are defined only in `src/lib/shortcuts.ts` (the
   page dispatches through `matchShortcut`, the F1 dialog lists the table).
-  Add new ones there, and to the README table.
+  Add new ones there, and to the README table. Write keys as `Ctrl+…`, through
+  `shortcutText` wherever they are shown, and test for them with `modKey`.
 - **Sketches** are scenes in `manifest.sketches` instead of a chapter. Anything that
   goes through the project's scenes must choose: all of them (`all_scenes()` in Rust,
   `allScenes` in the page: search, links, backups) or only the book's

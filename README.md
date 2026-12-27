@@ -50,6 +50,9 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 - Native spellcheck (WebKitGTK + system hunspell dictionaries on Linux), with a per-project
   dictionary and language (Ctrl+, → Spellcheck language / Project dictionary)
 
+On macOS, use Cmd instead of Ctrl (except for `Ctrl+Tab`) and Option instead of Alt. Scene snapshots are on
+`Option+Cmd+Y` there.
+
 | Shortcut | Action |
 |---|---|
 | `F1` | Show all keyboard shortcuts |
@@ -82,19 +85,22 @@ See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 
 ## Installing
 
-Packages for 64-bit Linux (x86-64) are on the
-[releases page](https://github.com/arctius1024/talcum-edit/releases). They need a distribution from about
+Packages for 64-bit Linux (x86-64) and an app for macOS are on the
+[releases page](https://github.com/arctius1024/talcum-edit/releases). The Linux packages need a distribution from about
 2024 or later (glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40).
 
 - **AppImage**, for any of them: `chmod +x Talcum_*.AppImage`, then run it
 - **deb** (Debian, Ubuntu): `sudo apt install ./Talcum_*.deb`
 - **rpm** (Fedora): `sudo dnf install ./Talcum-*.rpm`
+- **macOS** 13.3 or later, Intel or Apple silicon: open `Talcum_*_universal.dmg` and drag Talcum into
+  Applications. It isn't signed by Apple, so macOS blocks it at first: start it once, then choose
+  "Open Anyway" under System Settings → Privacy & Security
 
 The deb and rpm add Talcum to the applications menu. With the AppImage, choose "Add to applications menu" on
 the welcome screen or in the project menu. A project can then be opened by double-clicking its `talcum.json`
 in the file manager, or with `talcum <project folder>`.
 
-Spellchecking uses the Hunspell dictionaries installed on your system, such as `hunspell-en-us` (Debian,
+On Linux, spellchecking uses the Hunspell dictionaries installed on your system, such as `hunspell-en-us` (Debian,
 Ubuntu) or `hunspell-en-US` (Fedora).
 
 ## Development

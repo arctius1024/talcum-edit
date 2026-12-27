@@ -539,7 +539,9 @@ Renumbering (done):
 - [x] AppImage, deb and rpm packages
 - [x] CI builds (GitHub Actions) for Linux
 - [x] Desktop integration for KDE and GNOME
-- [ ] macOS/Windows builds, once tested
+- [x] macOS build
+- [ ] Windows build, once tested
+- [ ] Signing for macOS (Apple Developer Program), so it opens without a detour
 - [ ] Flatpak (Flathub): the manifest and submission have to be written by hand
 
 Distribution (done):
@@ -580,6 +582,20 @@ Desktop integration (done; KDE and GNOME are the ones supported):
   installed Talcum, with their own settings and tabs. They have no menu entry, so
   Wayland shows a generic icon.
 
+macOS (done; tested on macOS 27, needs 13.3 or later):
+
+- **One app** for Intel and Apple silicon, built and tried out by the Release workflow
+  (`scripts/smoke-test-macos.sh`: types, quits at once, checks that the text was saved).
+- **Not signed by Apple,** only ad hoc, so macOS blocks it until it is allowed in
+  System Settings.
+- **Quit** in the menu bar (`menu.rs`) closes the window, which saves; the predefined
+  item ends the app at once. The Dock's Quit still does, so Talcum also saves whenever
+  its window loses focus.
+- **Shortcuts** use Cmd, and Ctrl keeps its cursor keys (`platform.ts`). Snapshots are
+  on ⌥⌘Y, as ⌥⌘H hides other apps.
+- **Spelling** is checked by macOS, without a language or dictionary per project.
+- `talcum.json` doesn't open from the Finder: file types go by extension there.
+
 Releasing:
 
 1. Set the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`
@@ -619,6 +635,7 @@ and LibreOffice on the system aren't reachable, so export needs a solution first
 - A review finding whose quote occurs more than once in the scene leads to the
   first occurrence. Token counts are estimated from the text's length.
 - Manifest is rewritten in full on every binder change.
+- AI review has not been tried on macOS (keys are kept in its keychain).
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).
 - Focus mode's sentence detection is punctuation-based, so abbreviations

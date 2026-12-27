@@ -655,9 +655,10 @@ Should fix:
   `saves.ts`.
 - [ ] 8. No frontend tests. `npm test` now runs in CI and covers the save queue; still to do:
   `relink`, `countWords` and `renumbered`.
-- [ ] 9. Failed actions (opening, adding, deleting scenes) show nothing, and a chapter can be left
-  half trashed. Report unhandled errors; update the manifest as each scene moves.
-- [ ] 10. The manifest's `version` is never checked. Refuse newer ones, before the format changes.
+- [x] 9. Failed actions (opening, adding, deleting scenes) showed nothing, and a chapter could be
+  left half trashed. Unhandled errors get a message, and each scene leaves the manifest as it
+  is moved.
+- [x] 10. The manifest's `version` was never checked. Projects from a newer Talcum are refused.
 
 Nice to have:
 

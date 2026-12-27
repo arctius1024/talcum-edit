@@ -1516,28 +1516,36 @@
     });
   }
 
+  /** Moves scenes to the trash and out of the manifest, one by one: if one fails, the others are still right. */
   async function trash(sceneIds: string[]) {
     if (!root || !manifest) return;
+    const projectRoot = root;
     const wasActive = activeId !== null && sceneIds.includes(activeId);
     await flush();
+    // Before any is removed, so that restoring puts them back in this order.
+    const places = sceneIds.map(findScene).filter((p) => p !== null);
+    if (places.some((p) => saves.text(projectRoot, p.scene.file) !== undefined)) {
+      throw new Error("The latest changes could not be saved, so nothing was moved to the trash.");
+    }
     await closeTabs(sceneIds, true);
-    for (const id of sceneIds) {
-      const found = findScene(id);
-      if (!found) continue;
-      await api.trashScene(root, found.scene.file, {
-        scene: $state.snapshot(found.scene),
-        chapterId: found.chapter.id,
-        chapterTitle: found.chapter.title,
-        chapterIndex: Math.max(found.ci, 0), // sketches go by their id
-        sceneIndex: found.si,
-      });
-      delete counts[found.scene.file];
-      editor?.forget(id);
+    try {
+      for (const { ci, si, chapter, scene } of places) {
+        await api.trashScene(projectRoot, scene.file, {
+          scene: $state.snapshot(scene),
+          chapterId: chapter.id,
+          chapterTitle: chapter.title,
+          chapterIndex: Math.max(ci, 0), // sketches go by their id
+          sceneIndex: si,
+        });
+        const { scenes } = chapter;
+        scenes.splice(scenes.findIndex((s) => s.id === scene.id), 1);
+        delete counts[scene.file];
+        editor?.forget(scene.id);
+      }
+    } finally {
+      await persistManifest();
     }
-    if (wasActive && !activeId) {
-      const next = allScenes.find((s) => !sceneIds.includes(s.id));
-      if (next) await selectScene(next.id);
-    }
+    if (wasActive && !activeId && allScenes.length) await selectScene(allScenes[0].id);
   }
 
   /** Moves a trash item back: a note to its folder, a scene where it was, anything else as a new scene. */
@@ -1586,12 +1594,9 @@
   }
 
   async function deleteScene(ci: number, si: number) {
-    const { scenes } = groupAt(manifest!, ci);
-    const scene = scenes[si];
+    const scene = groupAt(manifest!, ci).scenes[si];
     if (!(await ask(`Move “${scene.title}” to the project trash?`, { kind: "warning" }))) return;
     await trash([scene.id]);
-    scenes.splice(si, 1);
-    await persistManifest();
   }
 
   async function deleteChapter(ci: number) {
@@ -1632,6 +1637,17 @@
     typewriter: () => (typewriter = !typewriter),
     focus: () => (focusMode = !focusMode),
   };
+
+  let reporting = false;
+
+  /** Reports what no one else did, such as a scene that can't be read or moved; one at a time. */
+  async function onUnhandled({ reason }: PromiseRejectionEvent) {
+    if (reporting) return;
+    reporting = true;
+    const text = reason instanceof Error ? reason.message : String(reason);
+    await message(text, { title: "Something went wrong", kind: "error" }).catch(() => {});
+    reporting = false;
+  }
 
   function onKeydown(e: KeyboardEvent) {
     const id = matchShortcut(e);
@@ -1691,6 +1707,7 @@
 <!-- A file dropped anywhere but on the text must not make the webview open it in place of Talcum. -->
 <svelte:window
   onkeydown={onKeydown}
+  onunhandledrejection={onUnhandled}
   onblur={() => flush()}
   ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
   ondrop={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}

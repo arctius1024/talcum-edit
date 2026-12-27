@@ -6,8 +6,9 @@
 //! splits, and each scene is the exact source text between boundaries.
 
 use crate::{
-    Chapter, CmdResult, MANIFEST_FILE, META_DIR, Manifest, SCENES_DIR, Scene, SceneStatus,
-    Settings, count_words, err, new_id, scene_path, unix_stamp, write_atomic, write_manifest,
+    Chapter, CmdResult, MANIFEST_FILE, MANIFEST_VERSION, META_DIR, Manifest, SCENES_DIR, Scene,
+    SceneStatus, Settings, count_words, err, new_id, scene_path, unix_stamp, write_atomic,
+    write_manifest,
 };
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
@@ -780,7 +781,7 @@ pub fn import_markdown(
     write_manifest(
         root,
         &Manifest {
-            version: 1,
+            version: MANIFEST_VERSION,
             title,
             word_goal: None,
             daily_goal: None,

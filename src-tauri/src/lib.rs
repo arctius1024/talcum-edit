@@ -39,6 +39,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const MANIFEST_FILE: &str = "talcum.json";
+/// The newest project format this Talcum can read.
+const MANIFEST_VERSION: u32 = 1;
 const SCENES_DIR: &str = "scenes";
 const TRASH_DIR: &str = ".trash";
 const META_DIR: &str = ".talcum";
@@ -274,8 +276,21 @@ fn write_atomic(path: &Path, contents: &[u8]) -> CmdResult<()> {
 }
 
 fn load_manifest(root: &Path) -> CmdResult<Manifest> {
+    #[derive(Deserialize)]
+    struct Format {
+        version: u32,
+    }
     let text = fs::read_to_string(root.join(MANIFEST_FILE)).map_err(err)?;
-    serde_json::from_str(&text).map_err(|e| format!("{MANIFEST_FILE}: {e}"))
+    let invalid = |e| format!("{MANIFEST_FILE}: {e}");
+    // Checked by itself first: the rest of a newer manifest may not be readable at all, and
+    // saving it would drop what this version doesn't know.
+    let Format { version } = serde_json::from_str(&text).map_err(invalid)?;
+    if version > MANIFEST_VERSION {
+        return Err(
+            "This project was made by a newer version of Talcum. Update Talcum to open it.".into(),
+        );
+    }
+    serde_json::from_str(&text).map_err(invalid)
 }
 
 fn write_manifest(root: &Path, manifest: &Manifest) -> CmdResult<()> {
@@ -314,7 +329,7 @@ fn open_project(root: String) -> CmdResult<Project> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Untitled".into());
         let manifest = Manifest {
-            version: 1,
+            version: MANIFEST_VERSION,
             title,
             word_goal: None,
             daily_goal: None,
@@ -663,6 +678,21 @@ mod tests {
         assert_eq!(m.settings, Settings::default());
         assert_eq!(m.backup, backup::BackupConfig::default());
         assert_eq!(m.export, export::ExportOptions::default());
+    }
+
+    #[test]
+    fn refuses_projects_from_a_newer_talcum() {
+        let dir = std::env::temp_dir().join(format!("talcum-test-{}", new_id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Its chapters may look nothing like today's.
+        let json = r#"{"version":2,"title":"T","chapters":{"a":1}}"#;
+        fs::write(dir.join(MANIFEST_FILE), json).unwrap();
+        let e = open_project(dir.to_string_lossy().into_owned())
+            .err()
+            .unwrap();
+        assert!(e.contains("newer version"), "{e}");
+        assert_eq!(fs::read_to_string(dir.join(MANIFEST_FILE)).unwrap(), json);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

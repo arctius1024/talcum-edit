@@ -82,6 +82,8 @@ Notes are the opposite: the file name is the title and there is no manifest entr
 | 2026-12-27 | GPL-3.0-or-later | Modified versions that are distributed stay open source. |
 | 2026-12-27 | AppImage, deb and rpm through GitHub Releases first; Flathub later | Flathub doesn't accept manifests made with AI help, so that one is written by hand. |
 | 2026-12-27 | The AppImage bundles Enchant's Hunspell plugin and a patched path to it | Enchant looks for plugins at an absolute path of the build machine; without this there is no spellchecking on distributions that keep them elsewhere. |
+| 2026-12-27 | One running Talcum, with one window | Needed for the desktop to recognise the window by its ID, and keeps a project from being open twice. The cost: no two projects side by side. |
+| 2026-12-27 | Own hand-over between instances instead of `tauri-plugin-single-instance` | The plugin doesn't pass on the launcher's activation token, so on Wayland the window would not come to the front. |
 | 2026-12-21 | Live-preview markdown on by default, raw source as a setting | Matches writer expectations (Obsidian); markdown stays on disk either way. |
 
 ## Roadmap
@@ -536,6 +538,7 @@ Renumbering (done):
 - [x] App icon and branding
 - [x] AppImage, deb and rpm packages
 - [x] CI builds (GitHub Actions) for Linux
+- [x] Desktop integration for KDE and GNOME
 - [ ] macOS/Windows builds, once tested
 - [ ] Flatpak (Flathub): the manifest and submission have to be written by hand
 
@@ -554,6 +557,28 @@ Distribution (done):
   plugin; spellchecking uses the dictionaries installed on the system. Pandoc and
   LibreOffice run without the AppImage's environment, or they would load its libraries.
 - **CI** checks every push to `main` and pull request.
+
+Desktop integration (done; KDE and GNOME are the ones supported):
+
+- **One ID** for the window, menu entry, icon and metadata: the app identifier
+  (`desktop::name_windows`). Desktops match a window to its entry by it, and take the icon and
+  name from there. Tauri always names its own entry `Talcum.desktop`, so the packages
+  hide that one and add ours (`src-tauri/linux/`).
+- **One instance:** starting Talcum again raises its window, over D-Bus
+  (`<identifier>.Instance`). The launcher's activation token is passed along, without
+  which Wayland doesn't let the window take the focus.
+- **Projects open from outside:** `talcum.json` is its own file type, and
+  `talcum <project folder>` works too. Only existing projects are accepted, and the open
+  one is saved first. Other markdown files aren't associated, as they'd be imported.
+- **File dialogs** are the desktop's, through the portal (`GTK_USE_PORTAL`; set it to 0
+  for GTK's). Questions and messages stay GTK's: the portal has none, and the
+  alternative needs `zenity`.
+- **AppImage:** "Add to applications menu" in the project menu and on the welcome screen
+  writes the entry, icon and file type to `~/.local/share`, and removes them again. After
+  moving or replacing the AppImage under another name, add it again.
+- **Development builds** use the identifier with `.dev` added, so they run beside an
+  installed Talcum, with their own settings and tabs. They have no menu entry, so
+  Wayland shows a generic icon.
 
 Releasing:
 
@@ -582,6 +607,8 @@ and LibreOffice on the system aren't reachable, so export needs a solution first
 - Notes renamed outside Talcum don't have their links updated. Links in code
   aren't highlighted, but are listed and rewritten.
 - Word counts include link markup: `[[Mara Berg|Mara]]` counts as two words.
+- The AppImage picks a light or dark GTK theme when it starts, so the "System" theme
+  may not follow a change until the next start (not tested).
 - Exported EPUBs have no cover image. Word files were checked in LibreOffice,
   not in Word itself.
 - In exported markdown, reference-style links with the same label in different

@@ -44,11 +44,11 @@ src-tauri/src/search.rs     project-wide search/replace (plain scan) + undoing a
 src-tauri/src/import.rs     markdown importer: a file split at `---` or headings, or a folder; never writes the source
 src-tauri/src/export.rs     compiles the manuscript to markdown, DOCX/EPUB (Pandoc) or PDF (DOCX via LibreOffice)
 src-tauri/src/docx.rs       manuscript format for Word: reference document, title page, document properties
-src-tauri/src/desktop.rs    moves folders of the old app identifier, runs system programs outside the AppImage's environment
+src-tauri/src/desktop.rs    desktop integration: single instance, projects opened from outside, native dialogs, AppImage menu entry; runs system programs outside the AppImage's environment
 src-tauri/assets/           Word styles and EPUB stylesheet, compiled in
 src-tauri/capabilities/     permission allowlist — add entries when using new plugin/window APIs
 src-tauri/tauri.conf.json   window + bundle config (dragDropEnabled=false so HTML5 DnD works)
-src-tauri/linux/            AppStream metadata for the packages
+src-tauri/linux/            menu entry, project file type and AppStream metadata, named by the app identifier
 scripts/                    AppImage build (adds the spellchecker), release version check
 .github/                    CI (checks) and Release (packages, draft release for v* tags)
 src/lib/api.ts              typed wrappers around invoke(); TS mirrors of Rust structs

@@ -460,15 +460,37 @@ fn stash_version(root: String, file: String, content: String, label: String) -> 
 pub fn run() {
     // Must come first: it sets an environment variable before threads start.
     let spell_state = spell::init();
-    let context = tauri::generate_context!();
-    desktop::adopt_old_folders(&context.config().identifier);
+    desktop::use_native_dialogs();
+    let mut context = tauri::generate_context!();
+    if cfg!(debug_assertions) {
+        // The development version runs beside an installed one, with its own settings.
+        context.config_mut().identifier.push_str(".dev");
+    }
+    let project = desktop::project_argument();
+    #[cfg(target_os = "linux")]
+    let Some(instance) = desktop::Instance::claim(&context.config().identifier, project.as_deref())
+    else {
+        return spell_state.cleanup();
+    };
+    #[cfg(target_os = "linux")]
+    desktop::name_windows(&context.config().identifier);
+    if !cfg!(debug_assertions) {
+        desktop::adopt_old_folders(&context.config().identifier);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(spell_state)
         .manage(SceneWatch::default())
         .manage(ai::AiState::default())
-        .setup(|app| {
+        .manage(desktop::Requested(Mutex::new(project)))
+        .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            {
+                use tauri::Manager;
+                instance.connect(app.handle());
+                app.manage(instance);
+            }
             spell::enable_on_startup(app);
             Ok(())
         })
@@ -479,6 +501,9 @@ pub fn run() {
             write_scene,
             new_scene,
             generate_id,
+            desktop::take_requested_project,
+            desktop::menu_entry,
+            desktop::set_menu_entry,
             links::list_links,
             links::rewrite_links,
             notes::list_notes,

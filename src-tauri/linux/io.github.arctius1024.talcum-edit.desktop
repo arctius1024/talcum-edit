@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Talcum
+GenericName=Manuscript Editor
+Comment=Write novels and other long texts in markdown
+Exec=talcum %f
+Icon=io.github.arctius1024.talcum-edit
+Terminal=false
+Categories=Office;WordProcessor;
+Keywords=markdown;writing;writer;novel;manuscript;book;
+MimeType=application/x-talcum-project;
+StartupNotify=true
+StartupWMClass=io.github.arctius1024.talcum-edit

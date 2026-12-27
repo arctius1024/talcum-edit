@@ -1,6 +1,6 @@
 {
   "name": "talcum",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "A markdown editor for long-form writing",
   "type": "module",

@@ -975,6 +975,35 @@
     await getCurrentWindow().setTitle("Talcum");
   }
 
+  /** Opens a project asked for from outside, e.g. in the file manager. */
+  async function openRequested() {
+    // Not while a dialog, import or replacement is working on the open project: it stays
+    // requested, and asking again retries.
+    if (importing || importBusy || exporting) {
+      notify("Finish what is open before opening another project.");
+      return;
+    }
+    const path = await api.takeRequestedProject();
+    if (!path || path === root) return;
+    await flush();
+    if (root && (pending || manifestDirty)) {
+      notify("Your latest changes could not be saved, so the other project was not opened.");
+      return;
+    }
+    await loadProject(path);
+  }
+
+  async function toggleMenuEntry() {
+    const add = !inMenu;
+    try {
+      await api.setMenuEntry(add);
+      inMenu = add;
+      notify(add ? "Talcum is now in the applications menu." : "Talcum was removed from the applications menu.");
+    } catch (e) {
+      await message(String(e), { title: "Could not change the applications menu", kind: "error" });
+    }
+  }
+
   async function loadProject(path: string) {
     await flush();
     backUp(); // the project being left; finishes in the background
@@ -1178,7 +1207,11 @@
     closePlan();
   }
 
-  const projectMenu: MenuItem[] = [
+  /** Whether the AppImage is in the applications menu; null if this isn't one. */
+  let inMenu = $state<boolean | null>(null);
+  const menuEntryLabel = $derived(inMenu ? "Remove from applications menu" : "Add to applications menu");
+
+  const projectMenu: MenuItem[] = $derived([
     { label: "Open project…", keys: "Ctrl+O", action: chooseProject },
     { label: "Import markdown file…", keys: "Ctrl+Shift+O", action: chooseImport },
     { label: "Import markdown folder…", action: chooseImportFolder },
@@ -1186,7 +1219,8 @@
     { label: "Trash…", separated: true, action: () => (showTrash = true) },
     { label: "Backups…", action: () => (showBackups = true) },
     { label: "Close project", keys: "Ctrl+Shift+W", separated: true, action: () => closeProject() },
-  ];
+    ...(inMenu === null ? [] : [{ label: menuEntryLabel, separated: true, action: () => toggleMenuEntry() }]),
+  ]);
 
   // ---- Tabs -----------------------------------------------------------------
 
@@ -1629,8 +1663,13 @@
     );
     const unlistenChanges = api.onSceneChanged(onSceneChanged);
     const unwatchTheme = onSystemThemeChange(() => applySettings(manifest ? $state.snapshot(manifest.settings) : null));
-    const last = localStorage.getItem(LAST_PROJECT_KEY);
-    if (last) loadProject(last);
+    api.menuEntry().then((entry) => (inMenu = entry));
+    // One at a time: loading a project has several steps.
+    let opening = api.takeRequestedProject().then(async (requested) => {
+      const path = requested ?? localStorage.getItem(LAST_PROJECT_KEY);
+      if (path) await loadProject(path);
+    });
+    const unlistenOpen = api.onOpenProject(() => (opening = opening.catch(() => {}).then(openRequested)));
     // Make sure the last keystrokes hit the disk before the window closes.
     const unlisten = getCurrentWindow().onCloseRequested(async () => {
       await flush();
@@ -1643,6 +1682,7 @@
     }, 60_000);
     return () => {
       unlistenChanges.then((f) => f());
+      unlistenOpen.then((f) => f());
       unwatchTheme();
       clearInterval(clock);
       unlisten.then((f) => f());
@@ -2105,6 +2145,9 @@
       <button onclick={chooseImport}>Import markdown file…</button>
       <button onclick={chooseImportFolder}>Import markdown folder…</button>
     </div>
+    {#if inMenu === false}
+      <button onclick={toggleMenuEntry}>{menuEntryLabel}</button>
+    {/if}
     <p class="hint">Press <kbd>F1</kbd> for keyboard shortcuts.</p>
   </div>
 {/if}

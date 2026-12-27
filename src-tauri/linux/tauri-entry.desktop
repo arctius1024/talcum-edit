@@ -1,0 +1,7 @@
+# Tauri always adds a Talcum.desktop to the packages. The entry that counts is
+# io.github.arctius1024.talcum-edit.desktop, named after the app identifier so that desktops match it to the window.
+[Desktop Entry]
+Type=Application
+Name=Talcum
+Exec=talcum
+Hidden=true

@@ -1,6 +1,6 @@
 [package]
 name = "talcum"
-version = "0.9.0"
+version = "0.9.1"
 description = "A markdown editor for long-form writing"
 authors = ["Sean Sawyer"]
 edition = "2024"
@@ -39,6 +39,10 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 # Same major version wry uses, so we can reach the underlying WebKitGTK view.
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "3.1"
+# Desktop integration: raising the window when Talcum is started again.
+gtk = "0.19"
+gdkwayland-sys = "0.19"
+zbus = "5"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

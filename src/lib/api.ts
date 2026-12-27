@@ -547,3 +547,14 @@ export function reviewScene(id: string, request: ReviewRequest, onFindings: (fin
 }
 
 export const cancelReview = (id: string) => invoke<void>("cancel_review", { id });
+
+/** The project Talcum was started with or asked to open since, once. */
+export const takeRequestedProject = () => invoke<string | null>("take_requested_project");
+
+/** Called when another start of Talcum asks for a project; get it with `takeRequestedProject`. */
+export const onOpenProject = (callback: () => void) => listen("open-project", callback);
+
+/** Whether the AppImage is in the applications menu; null if this isn't an AppImage. */
+export const menuEntry = () => invoke<boolean | null>("menu_entry");
+
+export const setMenuEntry = (add: boolean) => invoke<void>("set_menu_entry", { add });

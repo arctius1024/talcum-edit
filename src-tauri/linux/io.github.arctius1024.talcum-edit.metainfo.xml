@@ -22,13 +22,14 @@
     </ul>
     <p>Talcum works offline and needs no account.</p>
   </description>
-  <launchable type="desktop-id">Talcum.desktop</launchable>
-  <icon type="stock">talcum</icon>
+  <launchable type="desktop-id">io.github.arctius1024.talcum-edit.desktop</launchable>
+  <icon type="stock">io.github.arctius1024.talcum-edit</icon>
   <url type="homepage">https://github.com/arctius1024/talcum-edit</url>
   <url type="bugtracker">https://github.com/arctius1024/talcum-edit/issues</url>
   <url type="vcs-browser">https://github.com/arctius1024/talcum-edit</url>
   <provides>
     <binary>talcum</binary>
+    <mediatype>application/x-talcum-project</mediatype>
   </provides>
   <categories>
     <category>Office</category>

@@ -90,6 +90,10 @@ Packages for 64-bit Linux (x86-64) are on the
 - **deb** (Debian, Ubuntu): `sudo apt install ./Talcum_*.deb`
 - **rpm** (Fedora): `sudo dnf install ./Talcum-*.rpm`
 
+The deb and rpm add Talcum to the applications menu. With the AppImage, choose "Add to applications menu" on
+the welcome screen or in the project menu. A project can then be opened by double-clicking its `talcum.json`
+in the file manager, or with `talcum <project folder>`.
+
 Spellchecking uses the Hunspell dictionaries installed on your system, such as `hunspell-en-us` (Debian,
 Ubuntu) or `hunspell-en-US` (Fedora).
 

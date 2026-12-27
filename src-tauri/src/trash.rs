@@ -302,10 +302,9 @@ fn list(root: &Path) -> CmdResult<Trash> {
     };
     for entry in entries {
         let entry = entry.map_err(err)?;
-        let meta = entry.metadata().map_err(err)?;
-        if !meta.is_file() {
-            continue;
-        }
+        let Some(meta) = entry.metadata().ok().filter(|m| m.is_file()) else {
+            continue; // a folder, or moved since it was listed
+        };
         trash.bytes += meta.len();
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
@@ -393,7 +392,7 @@ fn restore(watch: &SceneWatch, root: &Path, name: &str) -> CmdResult<Restored> {
 }
 
 /// Lists the project's trash, newest first.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_trash(root: String) -> CmdResult<Trash> {
     list(Path::new(&root))
 }

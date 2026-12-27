@@ -314,7 +314,7 @@ fn create_scene_file(root: &Path, title: &str) -> CmdResult<Scene> {
 }
 
 /// Opens the project at `root`, initialising a new one if no manifest exists.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_project(root: String) -> CmdResult<Project> {
     let root_path = Path::new(&root);
     backup::refuse_backup(root_path)?;
@@ -507,7 +507,6 @@ fn stash_version(root: String, file: String, content: String, label: String) -> 
     unreachable!()
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Must come first: it sets an environment variable before threads start.
     let spell_state = spell::init();
@@ -621,9 +620,12 @@ mod tests {
 
     #[test]
     fn counts_words_ignoring_markdown_markers() {
-        assert_eq!(count_words("# Chapter One\n\n- She *ran* — fast."), 5);
-        assert_eq!(count_words(""), 0);
-        assert_eq!(count_words("don't stop"), 2);
+        // The frontend's `countWords` is tested with the same cases.
+        let cases: Vec<(String, usize)> =
+            serde_json::from_str(include_str!("../../tests/wordcount.json")).unwrap();
+        for (text, words) in cases {
+            assert_eq!(count_words(&text), words, "{text:?}");
+        }
     }
 
     #[test]

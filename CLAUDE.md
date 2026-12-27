@@ -117,7 +117,7 @@ src/app.css                 theme variables; light default, dark/sepia via :root
   update `src/lib/api.ts` alongside. New manifest fields need `#[serde(default)]`
   so older projects still load; bump `version` only for breaking format changes.
 - **Word counting** is implemented twice (Rust `count_words`, TS `countWords`)
-  and must give identical results.
+  and must give identical results: add cases for both to `tests/wordcount.json`.
 - **Svelte 5 runes only** (`$state`, `$derived`, `$props`, `$effect`). Use
   `class={[...]}`/object syntax, not deprecated `class:` directives. Pass
   `$state.snapshot(x)` to `invoke`, not proxies.

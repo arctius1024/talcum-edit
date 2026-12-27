@@ -1389,14 +1389,15 @@
 
   async function addChapter() {
     if (!root || !manifest) return;
+    const { chapters } = manifest;
     const scene = await api.newScene(root, "Scene 1");
-    manifest.chapters.push({
-      id: await api.generateId(),
-      title: `Chapter ${manifest.chapters.length + 1}`,
-      scenes: [scene],
+    const id = await api.generateId();
+    // A sketch may have this title: links to it must not end up here.
+    await keepLinks(async () => {
+      chapters.push({ id, title: `Chapter ${chapters.length + 1}`, scenes: [scene] });
+      counts[scene.file] = 0;
+      await persistManifest();
     });
-    counts[scene.file] = 0;
-    await persistManifest();
     await selectScene(scene.id);
   }
 
@@ -1548,7 +1549,10 @@
     if (wasActive && !activeId && allScenes.length) await selectScene(allScenes[0].id);
   }
 
-  /** Moves a trash item back: a note to its folder, a scene where it was, anything else as a new scene. */
+  /**
+   * Moves a trash item back: a note to its folder, a scene where it was, anything else as a new scene.
+   * Not through `keepLinks`: trashing left the links alone, so they find it again as they are.
+   */
   async function restoreFromTrash(item: api.TrashItem) {
     if (!root || !manifest) return;
     await flush();

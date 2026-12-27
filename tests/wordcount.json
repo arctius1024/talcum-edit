@@ -1,0 +1,19 @@
+[
+  ["", 0],
+  ["  \n\t ", 0],
+  ["# Chapter One\n\n- She *ran* — fast.", 5],
+  ["don't stop", 2],
+  ["one\r\ntwo\rthree", 3],
+  ["no\u00a0break", 2],
+  ["1984 ½ Ⅳ ²", 4],
+  ["Été naïve Ωμέγα 東京", 4],
+  ["e\u0301te\u0301", 1],
+  ["क\u093e \u093e", 2],
+  ["ⓐ", 1],
+  ["next\u0085line", 2],
+  ["\ufeff# Title", 1],
+  ["zero\ufeffwidth", 1],
+  ["zero\u200bwidth", 1],
+  ["🙂 *** ---", 0],
+  ["[[Mara Berg|Mara]]", 2]
+]

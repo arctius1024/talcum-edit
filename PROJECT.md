@@ -653,8 +653,8 @@ Should fix:
 
 - [x] 7. Scenes and notes had separate copies of the save queue and conflict handling. They share
   `saves.ts`.
-- [ ] 8. No frontend tests. `npm test` now runs in CI and covers the save queue; still to do:
-  `relink`, `countWords` and `renumbered`.
+- [x] 8. No frontend tests. `npm test` runs in CI and covers the save queue, `relink`,
+  `countWords` (with the same cases as in Rust) and `renumbered`.
 - [x] 9. Failed actions (opening, adding, deleting scenes) showed nothing, and a chapter could be
   left half trashed. Unhandled errors get a message, and each scene leaves the manifest as it
   is moved.
@@ -662,9 +662,10 @@ Should fix:
 
 Nice to have:
 
-- [ ] 11. `addChapter` and `restoreFromTrash` don't go through `keepLinks`.
-- [ ] 12. `open_project` and `list_trash` read many files on the main thread. Make them `(async)`.
-- [ ] 13. Drop the `staticlib` and `cdylib` crate types, which only mobile apps need.
+- [x] 11. `addChapter` didn't go through `keepLinks`. (`restoreFromTrash` doesn't on purpose:
+  trashing leaves links alone, so they find what is restored again.)
+- [x] 12. `open_project` and `list_trash` read many files on the main thread.
+- [x] 13. The `staticlib` and `cdylib` crate types, which only mobile apps need, were built too.
 
 ## Known limitations / tech debt
 

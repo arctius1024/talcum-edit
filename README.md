@@ -4,7 +4,11 @@ A local-first markdown editor for long-form writing.
 
 Projects are plain folders — one markdown file per scene and note, plus a `talcum.json`
 manifest for chapter/scene order — so your manuscript stays readable, diffable,
-and yours. Built with Tauri 2, Svelte 5, and CodeMirror 6.
+and yours. Built with Tauri 2, Svelte 5, and CodeMirror 6. Release is linux
+only at this time - OSX and Windows versions may happen but won't have the
+same level of usage testing as the Linux variant.
+
+![Talcum's main window: chapters and scenes on the left, the open scene on the right](docs/talcum_main_screen.png)
 
 See [PROJECT.md](PROJECT.md) for the vision and roadmap.
 

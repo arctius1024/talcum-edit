@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import { shortcutText } from "./platform.ts";
   import Menu, { type MenuItem } from "./Menu.svelte";
 
   let {
@@ -160,7 +161,7 @@
       <span class="title">{tab.title}</span>
       <button
         class="close"
-        title="Close (Ctrl+W)"
+        title={shortcutText("Close (Ctrl+W)")}
         aria-label={`Close ${tab.title}`}
         tabindex="-1"
         onclick={(e) => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IS_MAC, modKey } from "./platform.ts";
   import { tick } from "svelte";
   import type { Manifest, Scene } from "./api.ts";
   import {
@@ -138,7 +139,7 @@
   function onTreeClick(e: MouseEvent) {
     if ((e.target as Element).closest("input, button")) return;
     const item = itemAt(e.target);
-    if (item?.kind === "scene") onSelect(item.id, e.ctrlKey || e.metaKey);
+    if (item?.kind === "scene") onSelect(item.id, modKey(e));
     else if (item) activate(item);
   }
 
@@ -188,7 +189,7 @@
       else if (item.kind === "scene") focusRow(groupAt(manifest, item.ci).id);
     } else if (e.key === "Enter" || e.key === " ") activate(item);
     else if (e.key === "F2") startRename(item);
-    else if (e.key === "Delete") remove(item);
+    else if (e.key === "Delete" || (IS_MAC && e.key === "Backspace")) remove(item);
     else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) openRowMenu(item);
     else return;
     e.preventDefault();

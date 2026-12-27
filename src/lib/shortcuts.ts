@@ -4,6 +4,8 @@
  * without an `id` are handled by CodeMirror or the binder and listed for reference only.
  */
 
+import { IS_MAC, modKey, shortcutText } from "./platform.ts";
+
 export type ShortcutId =
   | "help"
   | "open"
@@ -40,14 +42,20 @@ export interface Shortcut {
 /** Ctrl (Cmd on macOS) plus `key`, with exactly the given Shift/Alt state. */
 function ctrl(key: string, { shift = false, alt = false, code }: { shift?: boolean; alt?: boolean; code?: string } = {}) {
   return (e: KeyboardEvent) =>
-    (e.ctrlKey || e.metaKey) &&
+    modKey(e) &&
     e.shiftKey === shift &&
     e.altKey === alt &&
     // Alt changes `key` on some layouts, so physical `code` is accepted too.
     (e.key.toLowerCase() === key || e.code === code);
 }
 
-export const SHORTCUTS: Shortcut[] = [
+/** Ctrl+Tab on every system: macOS uses Cmd+Tab to switch apps. */
+function tab(shift: boolean) {
+  // GTK has its own `key` for Shift+Tab.
+  return (e: KeyboardEvent) => e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey === shift && e.code === "Tab";
+}
+
+const ALL: Shortcut[] = [
   { id: "help", keys: "F1", description: "Show this list of shortcuts", group: "Help", matches: (e) => e.key === "F1" },
   { keys: "Esc", description: "Close a dialog or popup", group: "Help" },
 
@@ -90,10 +98,10 @@ export const SHORTCUTS: Shortcut[] = [
   },
   {
     id: "snapshots",
-    keys: "Ctrl+Alt+H",
+    keys: IS_MAC ? "Ctrl+Alt+Y" : "Ctrl+Alt+H", // ⌥⌘H hides other apps
     description: "Scene snapshots: compare with the current text and restore",
     group: "Project",
-    matches: ctrl("h", { alt: true, code: "KeyH" }),
+    matches: IS_MAC ? ctrl("y", { alt: true, code: "KeyY" }) : ctrl("h", { alt: true, code: "KeyH" }),
   },
   {
     id: "search",
@@ -144,14 +152,14 @@ export const SHORTCUTS: Shortcut[] = [
     keys: "Ctrl+Tab",
     description: "Next tab",
     group: "View",
-    matches: ctrl("tab", { code: "Tab" }),
+    matches: tab(false),
   },
   {
     id: "previousTab",
     keys: "Ctrl+Shift+Tab",
     description: "Previous tab",
     group: "View",
-    matches: ctrl("tab", { shift: true, code: "Tab" }), // GTK has its own `key` for Shift+Tab
+    matches: tab(true)
   },
   { id: "closeTab", keys: "Ctrl+W", description: "Close the tab", group: "View", matches: ctrl("w") },
   {
@@ -189,7 +197,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Ctrl+click", description: "Open the scene in a new tab", group: "Binder" },
   { keys: "F2", description: "Rename", group: "Binder" },
   { keys: "Alt+↑ / Alt+↓", description: "Move the scene or chapter", group: "Binder" },
-  { keys: "Delete", description: "Move to the trash", group: "Binder" },
+  { keys: IS_MAC ? "⌫" : "Delete", description: "Move to the trash", group: "Binder" },
 
   { keys: "Ctrl+F", description: "Find and replace in the scene", group: "Editor" },
   { keys: "Ctrl+G / F3", description: "Next match (add Shift for previous)", group: "Editor" },
@@ -198,8 +206,16 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "[[", description: "Link to a note or scene", group: "Editor" },
   { keys: "Ctrl+Enter / Ctrl+click", description: "Open the [[link]]", group: "Editor" },
   { keys: "Ctrl+Z", description: "Undo", group: "Editor" },
-  { keys: "Ctrl+Y / Ctrl+Shift+Z", description: "Redo", group: "Editor" },
+  { keys: IS_MAC ? "Ctrl+Shift+Z" : "Ctrl+Y / Ctrl+Shift+Z", description: "Redo", group: "Editor" },
 ];
+
+/** All shortcuts, with their keys written as the system does. */
+export const SHORTCUTS = ALL.map((s) => ({ ...s, keys: shortcutText(s.keys) }));
+
+/** The keys of an app shortcut. */
+export function keysOf(id: ShortcutId) {
+  return SHORTCUTS.find((s) => s.id === id)?.keys ?? "";
+}
 
 /** The app shortcut a keydown triggers, if any. */
 export function matchShortcut(e: KeyboardEvent): ShortcutId | null {

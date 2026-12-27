@@ -80,6 +80,10 @@
           "/usr/share/icons/hicolor/128x128/apps/io.github.arctius1024.talcum-edit.png": "icons/128x128.png"
         }
       }
+    },
+    "macOS": {
+      "minimumSystemVersion": "13.3",
+      "signingIdentity": "-"
     }
   }
 }

@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { shortcutText } from "./platform.ts";
   import { onMount } from "svelte";
 
   let {
@@ -90,7 +91,7 @@
       onclick={() => choose(item)}
     >
       <span>{item.label}</span>
-      {#if item.keys}<kbd>{item.keys}</kbd>{/if}
+      {#if item.keys}<kbd>{shortcutText(item.keys)}</kbd>{/if}
     </button>
   {/each}
 </div>

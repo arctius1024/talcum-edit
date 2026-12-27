@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { dirname, join } from "@tauri-apps/api/path";
+  import { shortcutText } from "#lib/platform.ts";
   import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import AiDialog from "#lib/AiDialog.svelte";
@@ -40,7 +41,7 @@
   import { dismissalOf, quoteFinder, sameDismissal } from "#lib/reviews.ts";
   import { formatTime, isLargeDeletion } from "#lib/snapshots.ts";
   import { isNote, keepTab, loadTabs, moveTab, neighbour, openTab, saveTabs, type Tab } from "#lib/tabs.ts";
-  import { matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
+  import { keysOf, matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
   import { applySettings, normalize, onSystemThemeChange } from "#lib/settings.ts";
   import type { FocusUnit } from "#lib/focusMode.ts";
   import { backlinksTo, linkedNotes, relink, resolveLink, type LinkTarget } from "#lib/links.ts";
@@ -310,7 +311,7 @@
     counts[file] = countWords(text);
     editor.restore(active.scene.id, text);
     snapshotText = text;
-    notify(`Restored “${active.scene.title}”. Undo (Ctrl+Z) or the snapshot list can bring the previous text back.`);
+    notify(`Restored “${active.scene.title}”. Undo (${shortcutText("Ctrl+Z")}) or the snapshot list can bring the previous text back.`);
   }
 
   // ---- AI review -----------------------------------------------------------------
@@ -1690,7 +1691,8 @@
   });
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<!-- Saves on losing focus too: quitting from the Dock on macOS doesn't close the window. -->
+<svelte:window onkeydown={onKeydown} onblur={() => flush()} />
 
 {#snippet stat(label: string, value: number, goal: number | null, signed: boolean)}
   <span
@@ -1931,8 +1933,8 @@
     {#if showInspector && active && !sceneHidden}
       <aside class="side">
         <div class="tabs">
-          <button aria-pressed={sideTab === "details"} title="Ctrl+Alt+I" onclick={() => (sideTab = "details")}>Details</button>
-          <button aria-pressed={sideTab === "review"} title="Ctrl+Alt+R" onclick={() => (sideTab = "review")}>Review</button>
+          <button aria-pressed={sideTab === "details"} title={shortcutText("Ctrl+Alt+I")} onclick={() => (sideTab = "details")}>Details</button>
+          <button aria-pressed={sideTab === "review"} title={shortcutText("Ctrl+Alt+R")} onclick={() => (sideTab = "review")}>Review</button>
           <button class="close" title="Close" aria-label="Close panel" onclick={() => (showInspector = false)}>✕</button>
         </div>
         {#key active.scene.id}
@@ -2015,7 +2017,7 @@
       <button
         class={["toggle", { on: typewriter }]}
         aria-pressed={typewriter}
-        title="Typewriter mode: keep the cursor line centred (Ctrl+Shift+T)"
+        title={shortcutText("Typewriter mode: keep the cursor line centred (Ctrl+Shift+T)")}
         onclick={() => {
           typewriter = !typewriter;
           focusEditor();
@@ -2026,7 +2028,7 @@
       <button
         class={["toggle", { on: focusMode }]}
         aria-pressed={focusMode}
-        title="Focus mode: dim all but the current {manifest.settings.focusUnit} (Ctrl+Shift+F)"
+        title={shortcutText(`Focus mode: dim all but the current ${manifest.settings.focusUnit} (Ctrl+Shift+F)`)}
         onclick={() => {
           focusMode = !focusMode;
           focusEditor();
@@ -2037,14 +2039,14 @@
       {#if !sceneHidden}
         <button
           class={["toggle", { on: showInspector && sideTab === "details" }]}
-          title="Scene details (Ctrl+Alt+I)"
+          title={shortcutText("Scene details (Ctrl+Alt+I)")}
           onclick={() => toggleSide("details")}
         >
           details
         </button>
         <button
           class={["toggle", { on: showInspector && sideTab === "review" }]}
-          title="AI review of the scene (Ctrl+Alt+R)"
+          title={shortcutText("AI review of the scene (Ctrl+Alt+R)")}
           onclick={() => toggleSide("review")}
         >
           {running ? "reviewing…" : "review"}
@@ -2053,7 +2055,7 @@
       {#if active && !sceneHidden}
         <button
           class={["toggle", { on: snapshotText !== null }]}
-          title="Scene snapshots (Ctrl+Alt+H)"
+          title={`Scene snapshots (${keysOf("snapshots")})`}
           onclick={toggleSnapshots}
         >
           snapshots

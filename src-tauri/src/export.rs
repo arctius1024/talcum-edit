@@ -404,8 +404,21 @@ fn compile(
 
 fn find_program(names: &[&str]) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    // Apps started from the Finder or Dock don't get the shell's PATH.
+    if cfg!(target_os = "macos") {
+        dirs.extend(
+            [
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                "/opt/local/bin",
+                "/Applications/LibreOffice.app/Contents/MacOS",
+            ]
+            .map(PathBuf::from),
+        );
+    }
     names.iter().find_map(|name| {
-        std::env::split_paths(&path)
+        dirs.iter()
             .map(|dir| dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
             .find(|p| p.is_file())
     })

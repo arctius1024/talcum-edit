@@ -18,6 +18,8 @@ mod docx;
 mod export;
 mod import;
 mod links;
+#[cfg(target_os = "macos")]
+mod menu;
 mod notes;
 mod reviews;
 mod search;
@@ -485,6 +487,8 @@ pub fn run() {
         .manage(ai::AiState::default())
         .manage(desktop::Requested(Mutex::new(project)))
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            menu::set_up(app)?;
             #[cfg(target_os = "linux")]
             {
                 use tauri::Manager;

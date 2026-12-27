@@ -2,10 +2,11 @@ import { autocompletion, type Completion, type CompletionContext, type Completio
 import { syntaxTree } from "@codemirror/language";
 import { Prec, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { modKey, shortcutText } from "./platform.ts";
 import { activeLines, hidden } from "./livePreview.ts";
 import { LINK, linkTo, resolveLink, type LinkTarget } from "./links.ts";
 
-const HINT = "Ctrl+click or Ctrl+Enter to open";
+const HINT = shortcutText("Ctrl+click or Ctrl+Enter to open");
 const linked = Decoration.mark({ class: "cm-wikilink", attributes: { title: HINT } });
 const missing = Decoration.mark({
   class: "cm-wikilink cm-wikilink-missing",
@@ -100,7 +101,7 @@ export function wikiLinks(targets: LinkTarget[], preview: boolean, onOpen: (targ
     autocompletion({ override: [complete(targets)], icons: false }),
     EditorView.domEventHandlers({
       mousedown(e, view) {
-        if (e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;
+        if (e.button !== 0 || !modKey(e)) return false;
         if (!(e.target as Element).closest?.(".cm-wikilink")) return false;
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         const target = pos === null ? null : linkAt(view.state, pos);

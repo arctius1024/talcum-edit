@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import { modKey, shortcutText } from "./platform.ts";
   import { onMount, tick } from "svelte";
   import { ask, message } from "@tauri-apps/plugin-dialog";
   import * as api from "./api.ts";
@@ -413,7 +414,7 @@
   <nav aria-label="Notes list">
     <header>
       <h1>Notes</h1>
-      <button class="quiet" title="Back to the manuscript (Ctrl+Alt+N)" aria-label="Back to the manuscript" onclick={onClose}>
+      <button class="quiet" title={shortcutText("Back to the manuscript (Ctrl+Alt+N)")} aria-label="Back to the manuscript" onclick={onClose}>
         ✕
       </button>
     </header>
@@ -437,7 +438,7 @@
               <button
                 class={["item", { active: item.file === note?.file }]}
                 aria-current={item.file === note?.file}
-                onclick={(e) => onSelect(item.file, e.ctrlKey || e.metaKey)}
+                onclick={(e) => onSelect(item.file, modKey(e))}
                 onmousedown={(e) => e.button === 1 && e.preventDefault()}
                 onauxclick={(e) => e.button === 1 && onSelect(item.file, true)}
               >

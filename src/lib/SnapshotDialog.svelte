@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shortcutText } from "./platform.ts";
   import { onDestroy } from "svelte";
   import { ask } from "@tauri-apps/plugin-dialog";
   import { EditorState } from "@codemirror/state";
@@ -191,7 +192,7 @@
           }}
         >
           <input bind:value={label} placeholder="Label (optional)" aria-label="Snapshot label" />
-          <button type="submit" disabled={busy} title="Snapshot the current text (Ctrl+Alt+S)">Take snapshot</button>
+          <button type="submit" disabled={busy} title={shortcutText("Snapshot the current text (Ctrl+Alt+S)")}>Take snapshot</button>
         </form>
         <ul class="list">
           {#each snapshots as s (s.id)}

@@ -284,6 +284,8 @@ export interface SpellLanguages {
   system: string;
   /** Installed dictionaries (Linux only; empty elsewhere). */
   available: string[];
+  /** Whether projects can have their own language and dictionary; else the system decides. */
+  perProject: boolean;
 }
 
 export const spellLanguages = () => invoke<SpellLanguages>("spell_languages");

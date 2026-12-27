@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { shortcutText } from "./platform.ts";
   import { onMount, tick } from "svelte";
   import { SCENE_STATUSES, type Manifest, type SceneMeta } from "./api.ts";
 
@@ -165,10 +166,10 @@
 >
   <header class="bar">
     <div class="views">
-      <button aria-pressed={view === "corkboard"} title="Corkboard (Ctrl+Alt+B)" onclick={() => onView("corkboard")}>
+      <button aria-pressed={view === "corkboard"} title={shortcutText("Corkboard (Ctrl+Alt+B)")} onclick={() => onView("corkboard")}>
         Corkboard
       </button>
-      <button aria-pressed={view === "outline"} title="Outline (Ctrl+Alt+O)" onclick={() => onView("outline")}>
+      <button aria-pressed={view === "outline"} title={shortcutText("Outline (Ctrl+Alt+O)")} onclick={() => onView("outline")}>
         Outline
       </button>
     </div>

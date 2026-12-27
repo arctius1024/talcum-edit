@@ -3714,6 +3714,8 @@ dependencies = [
  "gtk",
  "keyring",
  "notify",
+ "objc2",
+ "objc2-foundation",
  "pulldown-cmark",
  "regex",
  "reqwest",

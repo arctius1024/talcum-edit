@@ -205,6 +205,8 @@ pub fn init() -> SpellState {
 
 #[cfg(not(target_os = "linux"))]
 pub fn init() -> SpellState {
+    #[cfg(target_os = "macos")]
+    check_while_typing();
     SpellState::default()
 }
 
@@ -224,6 +226,19 @@ fn reload_webview(window: &tauri::WebviewWindow, language: &str) {
     if let Err(e) = result {
         eprintln!("could not configure spellcheck: {e}");
     }
+}
+
+/// macOS checks spelling itself, but not until the user turns it on in each app.
+#[cfg(target_os = "macos")]
+fn check_while_typing() {
+    use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults, ns_string};
+    let on = NSNumber::new_bool(true);
+    let defaults = NSDictionary::<NSString, objc2::runtime::AnyObject>::from_slices(
+        &[ns_string!("WebContinuousSpellCheckingEnabled")],
+        &[on.as_ref()],
+    );
+    // SAFETY: the value is of a type user defaults can hold. The user's own choice wins.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -297,6 +312,8 @@ pub struct SpellLanguages {
     /// What an empty `language` setting resolves to.
     system: String,
     available: Vec<String>,
+    /// Whether projects can have their own language and dictionary.
+    per_project: bool,
 }
 
 #[tauri::command]
@@ -304,6 +321,7 @@ pub fn spell_languages() -> SpellLanguages {
     SpellLanguages {
         system: system_language(),
         available: installed_languages(),
+        per_project: cfg!(target_os = "linux"),
     }
 }
 

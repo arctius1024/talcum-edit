@@ -165,28 +165,32 @@
       onUpdate({ focusUnit }),
     )}
 
-    <label class="field">
-      Spellcheck language
-      <select value={s.language} onchange={(e) => onUpdate({ language: e.currentTarget.value })}>
-        <option value="">System default{spell ? ` (${spell.system})` : ""}</option>
-        {#each languages as language (language)}
-          <option value={language}>
-            {language}{spell?.available.includes(language) ? "" : " (not installed)"}
-          </option>
-        {/each}
-      </select>
-    </label>
+    {#if spell?.perProject !== false}
+      <label class="field">
+        Spellcheck language
+        <select value={s.language} onchange={(e) => onUpdate({ language: e.currentTarget.value })}>
+          <option value="">System default{spell ? ` (${spell.system})` : ""}</option>
+          {#each languages as language (language)}
+            <option value={language}>
+              {language}{spell?.available.includes(language) ? "" : " (not installed)"}
+            </option>
+          {/each}
+        </select>
+      </label>
 
-    <label class="field">
-      <span class="row">Project dictionary <span class="value">{dictionary.length.toLocaleString()} words</span></span>
-      <textarea
-        rows="4"
-        bind:value={dictionaryDraft}
-        placeholder="Character and place names, one per line"
-        spellcheck="false"
-        onblur={commitDictionary}
-      ></textarea>
-    </label>
+      <label class="field">
+        <span class="row">Project dictionary <span class="value">{dictionary.length.toLocaleString()} words</span></span>
+        <textarea
+          rows="4"
+          bind:value={dictionaryDraft}
+          placeholder="Character and place names, one per line"
+          spellcheck="false"
+          onblur={commitDictionary}
+        ></textarea>
+      </label>
+    {:else}
+      <p class="hint">Spelling is checked by the system, with its languages and learned words.</p>
+    {/if}
 
     <footer>
       <button

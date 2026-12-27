@@ -630,6 +630,41 @@ app must be disclosed. The identifier and AppStream metadata (`src-tauri/linux/`
 ready; the metadata still needs screenshots and a release entry. In the sandbox, Pandoc
 and LibreOffice on the system aren't reachable, so export needs a solution first.
 
+## Audit fixes
+
+From an audit of the whole repo on 2026-12-27. Findings 1–5 come from reading the code.
+
+Must fix:
+
+- [x] 1. Closing the window or project, or opening another, went on after a failed save.
+  Talcum now asks first.
+- [x] 2. Unsaved scene text was kept in one variable, so typing in another scene forgot a scene
+  that failed to save. It is kept per file now, saved one at a time (`saves.ts`).
+- [x] 3. Returning to a scene showed the editor's cached text but recorded the file on disk as
+  seen, so an outside change the watcher missed was overwritten. `Editor.load` now shows
+  the text from disk, as an undoable change.
+- [x] 4. A failed manifest save passed the checks before restoring, exporting and opening
+  a requested project. It is now tried again, and stops them if it still fails.
+- [x] 5. Typing was possible while a backup was restored in place, which put old text back.
+  The window is locked meanwhile, and `loadProject` leaves the old scene at once.
+- [x] 6. Restoring a snapshot with CRLF line endings threw if the cursor was near the end.
+
+Should fix:
+
+- [x] 7. Scenes and notes had separate copies of the save queue and conflict handling. They share
+  `saves.ts`.
+- [ ] 8. No frontend tests. `npm test` now runs in CI and covers the save queue; still to do:
+  `relink`, `countWords` and `renumbered`.
+- [ ] 9. Failed actions (opening, adding, deleting scenes) show nothing, and a chapter can be left
+  half trashed. Report unhandled errors; update the manifest as each scene moves.
+- [ ] 10. The manifest's `version` is never checked. Refuse newer ones, before the format changes.
+
+Nice to have:
+
+- [ ] 11. `addChapter` and `restoreFromTrash` don't go through `keepLinks`.
+- [ ] 12. `open_project` and `list_trash` read many files on the main thread. Make them `(async)`.
+- [ ] 13. Drop the `staticlib` and `cdylib` crate types, which only mobile apps need.
+
 ## Known limitations / tech debt
 
 - Editor keeps an `EditorState` per opened scene for undo history; unbounded

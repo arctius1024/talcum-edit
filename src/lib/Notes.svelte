@@ -1,17 +1,3 @@
-<script module lang="ts">
-  export interface SaveState {
-    status: "saved" | "pending" | "saving" | "error";
-    error: string;
-  }
-
-  /**
-   * Unsaved text by project and file. Kept outside the component so text that
-   * could not be saved is retried even after the notes were unmounted.
-   */
-  const unsaved = new Map<string, { root: string; file: string; text: string }>();
-  const keyOf = (root: string, file: string) => `${root}\n${file}`;
-</script>
-
 <script lang="ts">
   import { modKey, shortcutText } from "./platform.ts";
   import { onMount, tick } from "svelte";
@@ -21,6 +7,7 @@
   import Editor from "./Editor.svelte";
   import type { FocusUnit } from "./focusMode.ts";
   import { backlinksTo, type LinkTarget } from "./links.ts";
+  import type { SaveQueue } from "./saves.ts";
   import { countWords } from "./wordcount.ts";
 
   let {
@@ -38,10 +25,11 @@
     onOpenAt,
     onSelect,
     onOpened,
+    saves,
+    onChange,
     onEdited,
     onRenamed,
     onGone,
-    onSaveState,
     onNotify,
     onClose,
   }: {
@@ -67,19 +55,20 @@
     onSelect: (file: string, keep: boolean) => void;
     /** A note is now the open one. */
     onOpened: (file: string) => void;
+    /** What is still to be saved. */
+    saves: SaveQueue;
+    /** The open note has new text, to be saved. */
+    onChange: (file: string, text: string) => void;
     /** The open note is being written, not just looked at. */
     onEdited: (file: string) => void;
     /** Called before the list has the new name. */
     onRenamed: (from: string, to: string) => void;
     /** The open note was deleted, or moved by another program. */
     onGone: (file: string) => void;
-    onSaveState: (state: SaveState) => void;
     /** Shows a transient message. */
     onNotify: (text: string) => void;
     onClose: () => void;
   } = $props();
-
-  const SAVE_DELAY_MS = 800;
 
   let listError = $state("");
   /** The open note. */
@@ -110,76 +99,11 @@
     }
   }
 
-  // ---- Saving -------------------------------------------------------------------
-
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let saving: Promise<void> = Promise.resolve();
-
   function onEdit(text: string) {
     if (!note) return;
     words = countWords(text);
-    unsaved.set(keyOf(root, note.file), { root, file: note.file, text });
     onEdited(note.file);
-    onSaveState({ status: "pending", error: "" });
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(flush, SAVE_DELAY_MS);
-  }
-
-  /** Saves everything typed so far; saves run one at a time. */
-  export function flush(): Promise<void> {
-    clearTimeout(saveTimer);
-    saving = saving.then(saveAll);
-    return saving;
-  }
-
-  async function saveAll() {
-    if (!unsaved.size) return;
-    onSaveState({ status: "saving", error: "" });
-    let error = "";
-    for (const [key, p] of [...unsaved]) {
-      unsaved.delete(key);
-      try {
-        await api.writeScene(p.root, p.file, p.text);
-      } catch (e) {
-        try {
-          if (!api.isConflict(e)) throw e;
-          await resolveConflict(p);
-        } catch (e) {
-          if (!unsaved.has(key)) unsaved.set(key, p);
-          error = String(e);
-        }
-      }
-    }
-    onSaveState(error ? { status: "error", error } : { status: unsaved.size ? "pending" : "saved", error: "" });
-  }
-
-  /** As for scenes: the user picks a version, and the other one goes to the trash. */
-  async function resolveConflict(p: { root: string; file: string; text: string }) {
-    const title = p.file.slice(p.file.lastIndexOf("/") + 1, -".md".length);
-    const keepMine = await ask(
-      `The note “${title}” was changed outside Talcum while you had unsaved edits.\n\n` +
-        "Keep your version, or load the one on disk? The other version is kept in the project's trash.",
-      { title: "Note changed on disk", kind: "warning", okLabel: "Keep mine", cancelLabel: "Load from disk" },
-    );
-    // Typing may have continued meanwhile; the newest text is "mine".
-    const key = keyOf(p.root, p.file);
-    const mine = unsaved.get(key)?.text ?? p.text;
-    unsaved.delete(key);
-    try {
-      const disk = await api.readScene(p.root, p.file);
-      const stashAs = (label: string) => p.file.replace(/\.md$/, ` (${label}).md`);
-      if (keepMine) {
-        await api.stashNote(p.root, stashAs("disk version"), disk);
-        await api.writeScene(p.root, p.file, mine, true);
-      } else {
-        await api.stashNote(p.root, stashAs("your version"), mine);
-        if (p.root === root) editor.replace(p.file, disk);
-        if (p.root === root && note?.file === p.file) words = countWords(disk);
-      }
-    } catch (e) {
-      if (!unsaved.has(key)) unsaved.set(key, { ...p, text: mine });
-      throw e;
-    }
+    onChange(note.file, text);
   }
 
   // ---- Opening --------------------------------------------------------------------
@@ -198,15 +122,13 @@
       editor.focus();
       return;
     }
-    await flush();
+    await saves.flush();
     try {
-      const disk = await api.readScene(root, target.file);
+      // Text that could not be saved comes first. The file isn't read then, which would hide a conflict.
+      const text = saves.text(root, target.file) ?? (await api.readScene(root, target.file));
       if (current !== opening) return;
-      // Text that could not be saved comes first. No awaits until `note` and the
-      // editor agree, or an edit could be saved to the wrong file.
-      const text = unsaved.get(keyOf(root, target.file))?.text ?? disk;
+      // No awaits until `note` and the editor agree, or an edit could be saved to the wrong file.
       editor.load(target.file, text, false);
-      showDiskText(target.file, text); // the editor may have cached an older version
       note = target;
       titleDraft = target.title;
       words = countWords(text);
@@ -221,7 +143,7 @@
 
   /** Puts a version from disk in the open note's editor if it differs from what is shown. */
   function showDiskText(file: string, text: string) {
-    if (unsaved.has(keyOf(root, file)) || text.replace(/\r\n?/g, "\n") === editor.text()) return false;
+    if (saves.text(root, file) !== undefined || text.replace(/\r\n?/g, "\n") === editor.text()) return false;
     editor.replace(file, text);
     words = countWords(text);
     return true;
@@ -234,6 +156,12 @@
     if (!target) return;
     await open(target);
     if (match && note?.file === file) editor.reveal(match.line, match.column, match.length);
+  }
+
+  /** Shows the version from disk that was chosen in a conflict. */
+  export function showVersion(file: string, text: string) {
+    editor.replace(file, text);
+    if (note?.file === file) words = countWords(text);
   }
 
   /** Shows a note again after its file was rewritten by Talcum. */
@@ -293,8 +221,8 @@
     busy = true;
     try {
       await tick();
-      await flush();
-      if (unsaved.has(keyOf(root, target.file))) throw new Error("The note's latest changes could not be saved.");
+      await saves.flush();
+      if (saves.text(root, target.file) !== undefined) throw new Error("The note's latest changes could not be saved.");
       if (note?.file === target.file) await change(target);
     } catch (e) {
       titleDraft = note?.title ?? "";
@@ -366,8 +294,8 @@
   async function handleChange({ file, words: onDisk }: api.SceneChanged) {
     await refreshList();
     if (note?.file !== file) return; // read again when it is opened
-    if (unsaved.has(keyOf(root, file))) {
-      await flush(); // recreates a deleted file; a changed one asks which version to keep
+    if (saves.text(root, file) !== undefined) {
+      await saves.flush(); // recreates a deleted file; a changed one asks which version to keep
       return;
     }
     const gone = note;
@@ -390,10 +318,8 @@
 
   onMount(() => {
     refreshList();
-    flush(); // anything an earlier instance could not save
     const unlisten = api.onSceneChanged(onChanged);
     return () => {
-      clearTimeout(saveTimer);
       for (const timer of changeTimers.values()) clearTimeout(timer);
       unlisten.then((f) => f());
     };

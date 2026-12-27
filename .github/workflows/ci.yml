@@ -31,6 +31,8 @@ jobs:
         run: choco install --no-progress --yes pandoc libreoffice-fresh
       - name: Check the frontend
         run: npm run check -- --fail-on-warnings
+      - name: Test the frontend
+        run: npm test
       # Before the backend: Tauri compiles the built frontend in.
       - name: Build the frontend
         run: npm run build

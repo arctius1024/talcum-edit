@@ -540,7 +540,7 @@ Renumbering (done):
 - [x] CI builds (GitHub Actions) for Linux
 - [x] Desktop integration for KDE and GNOME
 - [x] macOS build
-- [ ] Windows build: written and tested automatically, still to be tried by hand
+- [x] Windows build
 - [ ] Signing for Windows, so SmartScreen doesn't warn about the installer
 - [ ] Signing for macOS (Apple Developer Program), so it opens without a detour
 - [ ] Flatpak (Flathub): the manifest and submission have to be written by hand
@@ -597,7 +597,7 @@ macOS (done; tested on macOS 27, needs 13.3 or later):
 - **Spelling** is checked by macOS, without a language or dictionary per project.
 - `talcum.json` doesn't open from the Finder: file types go by extension there.
 
-Windows (on the `windows` branch until it has been tried by hand):
+Windows (done; tried by hand on one laptop, meant for Windows 10 and 11):
 
 - **Installer** (NSIS) for the current user, without administrator rights. It fetches
   Microsoft's WebView2 if the system lacks it. The Release workflow installs it and tries
@@ -656,7 +656,8 @@ and LibreOffice on the system aren't reachable, so export needs a solution first
 - A review finding whose quote occurs more than once in the scene leads to the
   first occurrence. Token counts are estimated from the text's length.
 - Manifest is rewritten in full on every binder change.
-- AI review has not been tried on macOS (keys are kept in its keychain).
+- AI review has not been tried on macOS or Windows (keys are kept in the keychain and
+  the Credential Manager).
 - Per-project dictionaries and the language picker are Linux-only (Enchant).
   The picker lists Hunspell dictionaries only (not aspell/nuspell).
 - Focus mode's sentence detection is punctuation-based, so abbreviations

@@ -58,7 +58,9 @@ export function saveQueue({
     if (!unsaved.size) return;
     onState({ status: "saving", error: "" });
     let error = "";
-    for (const [key, p] of [...unsaved]) {
+    for (const key of [...unsaved.keys()]) {
+      const p = unsaved.get(key); // only now: it may have been typed on while others were saved
+      if (!p) continue;
       unsaved.delete(key);
       try {
         await api.writeScene(p.root, p.file, p.text).catch((e) => {

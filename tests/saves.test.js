@@ -57,6 +57,18 @@ test("flush waits for a save under way", async () => {
   assert.equal(states.at(-1), "saved");
 });
 
+test("text typed while another file is saved isn't lost", async () => {
+  const saves = queue();
+  saves.put("/p", "a.md", "A");
+  saves.put("/p", "b.md", "B");
+  const flushed = saves.flush();
+  await Promise.resolve(); // a.md is being saved
+  saves.put("/p", "b.md", "B, typed on");
+  await flushed;
+  assert.equal(disk["b.md"], "B, typed on");
+  assert.ok(saves.isEmpty());
+});
+
 test("a failed save doesn't replace newer text", async () => {
   const saves = queue();
   broken.add("a.md");

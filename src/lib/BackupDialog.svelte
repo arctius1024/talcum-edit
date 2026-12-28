@@ -97,7 +97,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="backup-title" inert={restoring} bind:this={panel}>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="backup-title" bind:this={panel}>
     <header>
       <h2 id="backup-title">Backups</h2>
       <button class="close" title="Close (Esc)" onclick={onClose}>✕</button>

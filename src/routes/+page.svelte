@@ -114,8 +114,12 @@
   let contentRevision = $state(0);
   /** A project-wide replace or its undo is running; the editor is locked meanwhile. */
   let replacing = $state(false);
-  /** The project is being put back from a backup; nothing can be changed meanwhile, or it would be saved over that. */
-  let restoring = $state(false);
+  /**
+   * How many operations are replacing the open project: loading another, or restoring a backup.
+   * Nothing can be changed meanwhile, as it would be lost, or saved over what was restored.
+   */
+  let locks = $state(0);
+  let restoring = false;
   /** The last project-wide replace, for undoing it. */
   let lastReplace = $state<{
     query: api.SearchQuery;
@@ -283,7 +287,8 @@
   /** Saves everything, trying again what failed before; false if something still can't be saved. */
   async function saveAll() {
     if (manifestSave.status === "error") manifestDirty = true;
-    await flush();
+    do await flush();
+    while (shownSave.status !== "error" && (!saves.isEmpty() || manifestDirty)); // changed meanwhile
     return shownSave.status !== "error";
   }
 
@@ -692,9 +697,10 @@
     const words = sessionWords;
     let failure = "";
     restoring = true;
+    locks++;
     try {
       await tick();
-      if (!(await saveAll()) || !saves.isEmpty() || manifestDirty) {
+      if (!(await saveAll())) {
         // Reloading would save this over the restored text.
         await message("Your latest changes could not be saved, so nothing was restored.", {
           title: "Could not restore the backup",
@@ -713,6 +719,7 @@
       if (sceneId && findScene(sceneId)) await selectScene(sceneId);
     } finally {
       restoring = false;
+      locks--;
     }
     await tick(); // the editor couldn't take focus until now
     if (!showBackups) focusEditor();
@@ -766,7 +773,7 @@
         filters: format && [{ name: format.name, extensions: [format.extension] }],
       });
       if (!target || root !== projectRoot) return;
-      if (!(await saveAll()) || !saves.isEmpty() || manifestDirty)
+      if (!(await saveAll()))
         throw new Error("Your latest changes could not be saved, so nothing was exported.");
       const result = await api.exportProject(projectRoot, options, target);
       if (root !== projectRoot) return;
@@ -886,6 +893,8 @@
 
   let manifestTimer: ReturnType<typeof setTimeout> | undefined;
   let manifestDirty = false;
+  /** The last manifest save, with its error or "". They run one at a time. */
+  let manifestSaving: Promise<string> = Promise.resolve("");
 
   /** Debounced manifest save, for edits made while typing (e.g. a synopsis). */
   function scheduleManifestSave() {
@@ -897,6 +906,7 @@
 
   async function flushManifest() {
     if (manifestDirty) await persistManifest();
+    else await manifestSaving;
   }
 
   // ---- Spellcheck -------------------------------------------------------------
@@ -933,16 +943,25 @@
     clearTimeout(manifestTimer);
     manifestDirty = false;
     if (!root || !manifest) return;
+    const [projectRoot, current] = [root, $state.snapshot(manifest)];
     manifestSave = { status: "saving", error: "" };
-    try {
-      await api.saveManifest(root, $state.snapshot(manifest));
-      contentRevision++;
-      savedAt = Date.now();
-      manifestSave = { status: manifestDirty ? "pending" : "saved", error: "" };
-    } catch (e) {
-      manifestSave = { status: "error", error: String(e) };
-      await message(String(e), { title: "Could not save project", kind: "error" });
-    }
+    const saving = manifestSaving.then(async () => {
+      const error = await api.saveManifest(projectRoot, current).then(
+        () => "",
+        (e) => String(e),
+      );
+      if (saving !== manifestSaving) return error; // a newer one is waiting
+      if (error) manifestSave = { status: "error", error };
+      else {
+        contentRevision++;
+        savedAt = Date.now();
+        manifestSave = { status: manifestDirty ? "pending" : "saved", error: "" };
+      }
+      return error;
+    });
+    manifestSaving = saving;
+    const error = await saving;
+    if (error) await message(error, { title: "Could not save project", kind: "error" });
   }
 
   // ---- Project & scene loading ---------------------------------------------
@@ -979,7 +998,7 @@
   async function openRequested() {
     // Not while a dialog, import or replacement is working on the open project: it stays
     // requested, and asking again retries.
-    if (importing || importBusy || exporting || restoring) {
+    if (importing || importBusy || exporting || locks) {
       notify("Finish what is open before opening another project.");
       return;
     }
@@ -999,12 +1018,41 @@
     }
   }
 
+  /** Reads what is needed to show a project, leaving the open one as it is. */
+  async function readProject(path: string) {
+    const project = await api.openProject(path);
+    let history: Record<string, api.DayStats> = {};
+    let historyError = "";
+    try {
+      history = (await api.readHistory(project.root)).days;
+    } catch (e) {
+      historyError = String(e);
+      await message(`Words written won't be recorded until this is fixed.\n\n${e}`, {
+        title: "Could not read writing history",
+        kind: "warning",
+      });
+    }
+    let reviewsError = "";
+    const reviews = await api.readReviews(project.root).catch((e) => {
+      reviewsError = `Earlier reviews could not be read, so new ones can't be saved: ${e}`;
+      return null;
+    });
+    return { project, history, historyError, reviews, reviewsError };
+  }
+
   async function loadProject(path: string) {
     if (!(await savedOrAbandoned())) return;
     backUp(); // the project being left; finishes in the background
-    let project: api.Project;
+    let loaded: Awaited<ReturnType<typeof readProject>>;
     try {
-      project = await api.openProject(path);
+      locks++;
+      try {
+        await tick();
+        loaded = await readProject(path);
+        await saves.flush(); // so that nothing is still being saved
+      } finally {
+        locks--;
+      }
     } catch (e) {
       if (api.isBackup(e)) {
         const restore = await ask(
@@ -1017,29 +1065,15 @@
       }
       localStorage.removeItem(LAST_PROJECT_KEY);
       await message(String(e), { title: "Could not open project", kind: "error" });
+      if (root) focusEditor(); // it lost focus while locked
       return;
     }
-    try {
-      history = (await api.readHistory(project.root)).days;
-      historyError = "";
-    } catch (e) {
-      history = {};
-      historyError = String(e);
-      await message(`Words written won't be recorded until this is fixed.\n\n${e}`, {
-        title: "Could not read writing history",
-        kind: "warning",
-      });
-    }
+    const { project } = loaded;
+    ({ history, historyError, reviews, reviewsError } = loaded);
     cancelReview();
     reviewFailure = null;
-    reviewsError = "";
-    reviews = await api.readReviews(project.root).catch((e) => {
-      reviewsError = `Earlier reviews could not be read, so new ones can't be saved: ${e}`;
-      return null;
-    });
     project.manifest.settings = normalize(project.manifest.settings);
-    await saves.flush(); // typed while loading
-    saves.clear();
+    saves.clear(); // only what the user chose to go on without
     root = project.root;
     manifest = project.manifest;
     activeId = null; // a copy of the project has the same ids, but the editor still shows the old text
@@ -1657,7 +1691,7 @@
     const id = matchShortcut(e);
     if (!id) return;
     e.preventDefault();
-    if (!restoring) shortcutActions[id]();
+    if (!locks) shortcutActions[id]();
   }
 
   // Apply appearance settings whenever they change (defaults on the welcome screen).
@@ -1667,6 +1701,11 @@
       editor?.refresh();
       notes?.refresh();
     });
+  });
+
+  // The dialogs too, which are outside the page's own element.
+  $effect(() => {
+    document.body.inert = locks > 0;
   });
 
   onMount(() => {
@@ -1689,6 +1728,15 @@
     const unlistenOpen = api.onOpenProject(() => (opening = opening.catch(() => {}).then(openRequested)));
     // Make sure the last keystrokes hit the disk before the window closes.
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
+      if (restoring) {
+        const leave = await ask("A backup is being restored. If you close Talcum now, only some scenes may be restored.", {
+          title: "Restoring a backup",
+          kind: "warning",
+          okLabel: "Close anyway",
+          cancelLabel: "Keep restoring",
+        });
+        if (!leave) return event.preventDefault();
+      }
       if (!(await savedOrAbandoned())) return event.preventDefault();
       await Promise.race([backUp(), new Promise((done) => setTimeout(done, CLOSE_BACKUP_MS))]);
     });
@@ -1786,7 +1834,6 @@
 {#if root && manifest}
   <div
     class="app"
-    inert={restoring}
     style:grid-template-columns={[
       showBinder && "44px",
       showSearch ? "320px" : showBinder && plan !== "notes" && "260px",

@@ -649,6 +649,14 @@ Must fix:
   The window is locked meanwhile, and `loadProject` leaves the old scene at once.
 - [x] 6. Restoring a snapshot with CRLF line endings threw if the cursor was near the end.
 
+Found when reviewing those fixes:
+
+- [x] Text typed in one file while another was being saved could be replaced by the older text.
+- [x] Closing didn't wait for text typed, or a manifest save under way, while it was saving.
+- [x] Text typed while another project was loading could be dropped. The window is locked
+  meanwhile, as for a restore.
+- [x] The window could be closed in the middle of a restore. Talcum asks first.
+
 Should fix:
 
 - [x] 7. Scenes and notes had separate copies of the save queue and conflict handling. They share

@@ -1,6 +1,6 @@
 {
   "name": "talcum",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "private": true,
   "description": "A markdown editor for long-form writing",
   "type": "module",
@@ -14,6 +14,7 @@
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "test": "node --test tests/*.test.js",
     "tauri": "tauri"
   },
   "license": "GPL-3.0-or-later",

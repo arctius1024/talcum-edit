@@ -630,6 +630,51 @@ app must be disclosed. The identifier and AppStream metadata (`src-tauri/linux/`
 ready; the metadata still needs screenshots and a release entry. In the sandbox, Pandoc
 and LibreOffice on the system aren't reachable, so export needs a solution first.
 
+## Audit fixes
+
+From an audit of the whole repo on 2026-12-27. Findings 1–5 come from reading the code.
+
+Must fix:
+
+- [x] 1. Closing the window or project, or opening another, went on after a failed save.
+  Talcum now asks first.
+- [x] 2. Unsaved scene text was kept in one variable, so typing in another scene forgot a scene
+  that failed to save. It is kept per file now, saved one at a time (`saves.ts`).
+- [x] 3. Returning to a scene showed the editor's cached text but recorded the file on disk as
+  seen, so an outside change the watcher missed was overwritten. `Editor.load` now shows
+  the text from disk, as an undoable change.
+- [x] 4. A failed manifest save passed the checks before restoring, exporting and opening
+  a requested project. It is now tried again, and stops them if it still fails.
+- [x] 5. Typing was possible while a backup was restored in place, which put old text back.
+  The window is locked meanwhile, and `loadProject` leaves the old scene at once.
+- [x] 6. Restoring a snapshot with CRLF line endings threw if the cursor was near the end.
+
+Found when reviewing those fixes:
+
+- [x] Text typed in one file while another was being saved could be replaced by the older text.
+- [x] Closing didn't wait for text typed, or a manifest save under way, while it was saving.
+- [x] Text typed while another project was loading could be dropped. The window is locked
+  meanwhile, as for a restore.
+- [x] The window could be closed in the middle of a restore. Talcum asks first.
+
+Should fix:
+
+- [x] 7. Scenes and notes had separate copies of the save queue and conflict handling. They share
+  `saves.ts`.
+- [x] 8. No frontend tests. `npm test` runs in CI and covers the save queue, `relink`,
+  `countWords` (with the same cases as in Rust) and `renumbered`.
+- [x] 9. Failed actions (opening, adding, deleting scenes) showed nothing, and a chapter could be
+  left half trashed. Unhandled errors get a message, and each scene leaves the manifest as it
+  is moved.
+- [x] 10. The manifest's `version` was never checked. Projects from a newer Talcum are refused.
+
+Nice to have:
+
+- [x] 11. `addChapter` didn't go through `keepLinks`. (`restoreFromTrash` doesn't on purpose:
+  trashing leaves links alone, so they find what is restored again.)
+- [x] 12. `open_project` and `list_trash` read many files on the main thread.
+- [x] 13. The `staticlib` and `cdylib` crate types, which only mobile apps need, were built too.
+
 ## Known limitations / tech debt
 
 - Editor keeps an `EditorState` per opened scene for undo history; unbounded

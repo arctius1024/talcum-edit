@@ -175,7 +175,7 @@
     ];
   }
 
-  /** Shows the given scene. `text` is only used the first time a key is seen. */
+  /** Shows the given scene. If `text` isn't what it had when last shown, that becomes an undoable change. */
   export function load(key: string, text: string, focus = true) {
     if (!view) return;
     if (currentKey) {
@@ -190,6 +190,7 @@
     view.setState(state);
     // The cached state may predate a mode or setting change.
     view.dispatch({ effects: modeEffects() });
+    replace(key, text);
     const scroll = scrolls.get(key);
     if (scroll) view.dispatch({ effects: scroll });
     else view.scrollDOM.scrollTop = 0;
@@ -209,6 +210,7 @@
       return;
     }
     text = text.replace(/\r\n?/g, "\n"); // as the editor stores it, so the cursor fits
+    if (text === view.state.doc.toString()) return;
     const head = Math.min(view.state.selection.main.head, text.length);
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: text },

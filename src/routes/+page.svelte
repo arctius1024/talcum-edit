@@ -8,7 +8,7 @@
   import Binder from "#lib/Binder.svelte";
   import Editor from "#lib/Editor.svelte";
   import GoalPopover, { type Goals } from "#lib/GoalPopover.svelte";
-  import Notes, { type SaveState } from "#lib/Notes.svelte";
+  import Notes from "#lib/Notes.svelte";
   import Planner, { type PlanView } from "#lib/Planner.svelte";
   import Rail, { type RailView } from "#lib/Rail.svelte";
   import ReviewPanel, { type RunningReview } from "#lib/ReviewPanel.svelte";
@@ -39,6 +39,7 @@
   import { backupName, backupTime } from "#lib/backups.ts";
   import { EXPORT_FORMATS, exportName } from "#lib/export.ts";
   import { dismissalOf, quoteFinder, sameDismissal } from "#lib/reviews.ts";
+  import { saveQueue, type SaveState } from "#lib/saves.ts";
   import { formatTime, isLargeDeletion } from "#lib/snapshots.ts";
   import { isNote, keepTab, loadTabs, moveTab, neighbour, openTab, saveTabs, type Tab } from "#lib/tabs.ts";
   import { keysOf, matchShortcut, type ShortcutId } from "#lib/shortcuts.ts";
@@ -63,8 +64,8 @@
   /** The note open in the notes view, if any; that view may be hidden. */
   let openNote = $state<string | null>(null);
   let tabs = $state.raw<Tab[]>([]);
-  let saveStatus = $state<"saved" | "pending" | "saving" | "error">("saved");
-  let saveError = $state("");
+  /** Of the text of scenes and notes. */
+  let textSave = $state.raw<SaveState>({ status: "saved", error: "" });
   /** Net words typed since the project was opened. */
   let sessionWords = $state(0);
   let history = $state<Record<string, api.DayStats>>({});
@@ -107,13 +108,18 @@
   let manifestSave = $state<SaveState>({ status: "saved", error: "" });
   /** When something was last saved, in unix ms. */
   let savedAt = $state<number | null>(null);
-  let noteSave = $state<SaveState>({ status: "saved", error: "" });
   let search = $state<SearchState>({ text: "", replacement: "", matchCase: false, wholeWord: false });
   let searchPanel = $state<ReturnType<typeof SearchPanel>>();
   /** Bumped when scenes or the manifest change on disk, so an open search runs again. */
   let contentRevision = $state(0);
   /** A project-wide replace or its undo is running; the editor is locked meanwhile. */
   let replacing = $state(false);
+  /**
+   * How many operations are replacing the open project: loading another, or restoring a backup.
+   * Nothing can be changed meanwhile, as it would be lost, or saved over what was restored.
+   */
+  let locks = $state(0);
+  let restoring = false;
   /** The last project-wide replace, for undoing it. */
   let lastReplace = $state<{
     query: api.SearchQuery;
@@ -154,7 +160,7 @@
   const active = $derived(findScene(activeId));
   /** The save indicator: an error anywhere shows first, then anything not saved yet. */
   const shownSave = $derived.by(() => {
-    const all: SaveState[] = [{ status: saveStatus, error: saveError }, noteSave, manifestSave];
+    const all: SaveState[] = [textSave, manifestSave];
     const failed = all.find((s) => s.status === "error");
     if (failed) return { status: "error", label: "Not saved", hint: failed.error };
     if (all.some((s) => s.status !== "saved")) return { status: "saving", label: "Saving…", hint: "Saving your changes" };
@@ -214,7 +220,34 @@
 
   // ---- Autosave -----------------------------------------------------------
 
-  let pending: { root: string; file: string; text: string } | null = null;
+  const saves = saveQueue({
+    keepMine(file) {
+      const note = isNote(file);
+      const title = note ? file.slice(file.lastIndexOf("/") + 1, -".md".length) : (sceneByFile(file)?.title ?? file);
+      return ask(
+        `${note ? "The note " : ""}“${title}” was changed outside Talcum while you had unsaved edits.\n\n` +
+          "Keep your version, or load the one on disk? The other version is kept in the project's trash.",
+        {
+          title: `${note ? "Note" : "Scene"} changed on disk`,
+          kind: "warning",
+          okLabel: "Keep mine",
+          cancelLabel: "Load from disk",
+        },
+      );
+    },
+    async onLoad({ root: projectRoot, file, text }, mine) {
+      if (!isNote(file)) await autoSnapshot(projectRoot, file, mine, "external");
+      if (projectRoot !== root) return;
+      if (isNote(file)) notes?.showVersion(file, text);
+      else showDiskVersion(file, text);
+    },
+    onState(state) {
+      textSave = state;
+      if (state.status !== "saved") return;
+      contentRevision++;
+      savedAt = Date.now();
+    },
+  });
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   function onEdit(text: string, info: EditInfo) {
@@ -232,37 +265,42 @@
     keep(active.scene.id);
     counts[file] = words;
     if (delta !== 0) addWords(root, delta);
-    pending = { root, file, text };
-    saveStatus = "pending";
+    saveSoon(file, text);
+  }
+
+  /** Saves a scene or note of the open project once typing pauses. */
+  function saveSoon(file: string, text: string) {
+    if (!root) return;
+    saves.put(root, file, text);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, SAVE_DELAY_MS);
   }
 
   async function flush() {
     clearTimeout(saveTimer);
-    await flushScene();
-    await notes?.flush();
+    await saves.flush();
     await flushManifest();
     await flushHistory();
     await syncLearnedWords();
   }
 
-  async function flushScene() {
-    const p = pending;
-    if (!p) return;
-    pending = null;
-    saveStatus = "saving";
-    try {
-      await api.writeScene(p.root, p.file, p.text);
-      contentRevision++;
-      savedAt = Date.now();
-      if (!pending) saveStatus = "saved";
-    } catch (e) {
-      if (api.isConflict(e)) return resolveConflict(p);
-      pending ??= p;
-      saveStatus = "error";
-      saveError = String(e);
-    }
+  /** Saves everything, trying again what failed before; false if something still can't be saved. */
+  async function saveAll() {
+    if (manifestSave.status === "error") manifestDirty = true;
+    do await flush();
+    while (shownSave.status !== "error" && (!saves.isEmpty() || manifestDirty)); // changed meanwhile
+    return shownSave.status !== "error";
+  }
+
+  /** Saves everything before the project or window closes. If that fails, the user decides whether to go on. */
+  async function savedOrAbandoned() {
+    if (await saveAll()) return true;
+    return ask(`Some changes could not be saved, and will be lost if you go on.\n\n${shownSave.hint}`, {
+      title: "Not saved",
+      kind: "warning",
+      okLabel: "Continue without saving",
+      cancelLabel: "Go back",
+    });
   }
 
   // ---- Snapshots --------------------------------------------------------------
@@ -305,6 +343,7 @@
     if (!root || !active || !editor) return;
     const file = active.scene.file;
     const current = editor.text();
+    text = text.replace(/\r\n?/g, "\n"); // as the editor stores it, so the cursor fits
     if (text === current) return;
     await api.takeSnapshot(root, file, current, "restore"); // throws: nothing is replaced
     sessionSnapshots.add(file);
@@ -430,7 +469,7 @@
     try {
       await tick();
       await flush();
-      if (pending) throw new Error("Your latest changes could not be saved, so nothing was changed.");
+      if (!saves.isEmpty()) throw new Error("Your latest changes could not be saved, so nothing was changed.");
       const result = await run(projectRoot);
       if (root !== projectRoot) return null;
       for (const { file, words } of result.replaced) {
@@ -656,25 +695,34 @@
     const folder = manifest.backup.folder;
     const sceneId = activeId;
     const words = sessionWords;
-    await flush();
-    if (pending || manifestDirty) {
-      // Reloading would save this over the restored text.
-      await message("Your latest changes could not be saved, so nothing was restored.", {
-        title: "Could not restore the backup",
-        kind: "error",
-      });
-      return;
-    }
     let failure = "";
+    restoring = true;
+    locks++;
     try {
-      await api.restoreInPlace(projectRoot, folder, backup.name, backupName());
-    } catch (e) {
-      failure = String(e);
+      await tick();
+      if (!(await saveAll())) {
+        // Reloading would save this over the restored text.
+        await message("Your latest changes could not be saved, so nothing was restored.", {
+          title: "Could not restore the backup",
+          kind: "error",
+        });
+        return;
+      }
+      try {
+        await api.restoreInPlace(projectRoot, folder, backup.name, backupName());
+      } catch (e) {
+        failure = String(e);
+      }
+      // Reloaded even on failure, in case some scenes were already replaced.
+      await loadProject(projectRoot);
+      sessionWords = words;
+      if (sceneId && findScene(sceneId)) await selectScene(sceneId);
+    } finally {
+      restoring = false;
+      locks--;
     }
-    // Reloaded even on failure, in case some scenes were already replaced.
-    await loadProject(projectRoot);
-    sessionWords = words;
-    if (sceneId && findScene(sceneId)) await selectScene(sceneId);
+    await tick(); // the editor couldn't take focus until now
+    if (!showBackups) focusEditor();
     if (failure) await message(failure, { title: "Could not restore the backup", kind: "error" });
     else notify(`Restored the backup from ${when}. The version it replaced was backed up first.`);
   }
@@ -725,8 +773,8 @@
         filters: format && [{ name: format.name, extensions: [format.extension] }],
       });
       if (!target || root !== projectRoot) return;
-      await flush();
-      if (pending || manifestDirty) throw new Error("Your latest changes could not be saved, so nothing was exported.");
+      if (!(await saveAll()))
+        throw new Error("Your latest changes could not be saved, so nothing was exported.");
       const result = await api.exportProject(projectRoot, options, target);
       if (root !== projectRoot) return;
       exportPaths[options.format] = result.path;
@@ -762,47 +810,6 @@
     contentRevision++;
   }
 
-  // Conflicts are resolved one at a time.
-  let resolving: Promise<void> = Promise.resolve();
-
-  /**
-   * A save was refused because the file changed on disk. Asks which version
-   * to keep; the other is stashed in `.trash/`, so no words are lost.
-   */
-  function resolveConflict(p: { root: string; file: string; text: string }) {
-    resolving = resolving.then(async () => {
-      // Typing may have continued; the newest unsaved text is "mine".
-      if (pending?.root === p.root && pending.file === p.file) {
-        p = pending;
-        pending = null;
-      }
-      saveStatus = "pending";
-      const title = sceneByFile(p.file)?.title ?? p.file;
-      const keepMine = await ask(
-        `“${title}” was changed outside Talcum while you had unsaved edits.\n\n` +
-          "Keep your version, or load the one on disk? The other version is kept in the project's .trash folder.",
-        { title: "Scene changed on disk", kind: "warning", okLabel: "Keep mine", cancelLabel: "Load from disk" },
-      );
-      try {
-        const disk = await api.readScene(p.root, p.file);
-        if (keepMine) {
-          await api.stashVersion(p.root, p.file, disk, "disk");
-          await api.writeScene(p.root, p.file, p.text, true);
-        } else {
-          await api.stashVersion(p.root, p.file, p.text, "mine");
-          await autoSnapshot(p.root, p.file, p.text, "external");
-          if (p.root === root) showDiskVersion(p.file, disk);
-        }
-        if (!pending) saveStatus = "saved";
-      } catch (e) {
-        pending ??= p;
-        saveStatus = "error";
-        saveError = String(e);
-      }
-    });
-    return resolving;
-  }
-
   const changeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** One external save emits several events; act on the last per file. */
@@ -819,12 +826,12 @@
   }
 
   async function handleExternalChange({ root: changedRoot, file, words }: api.SceneChanged) {
-    await resolving;
     if (changedRoot === root && isNote(file)) {
       await refreshNotes().catch((e) => console.warn("notes:", e));
       contentRevision++;
       return;
     }
+    await saves.flush(); // unsaved edits are a conflict, which asks which version to keep
     const scene = sceneByFile(file);
     if (changedRoot !== root || !scene) return; // project switched, or not one of our scenes
     contentRevision++;
@@ -835,16 +842,14 @@
     }
     if (words === null) {
       // Deleted while open: write the editor's text straight back.
-      pending = { root: changedRoot, file, text: editor?.text() ?? "" };
+      saves.put(changedRoot, file, editor?.text() ?? "");
       await flush();
       notify(`“${scene.title}” was deleted outside Talcum and has been restored.`);
       return;
     }
-    if (pending?.file === file) {
-      await flush(); // refused as a conflict, which asks which version to keep
-      return;
-    }
+    if (saves.text(changedRoot, file) !== undefined) return; // could not be saved; tried again later
     const text = await api.readScene(changedRoot, file);
+    if (scene.id !== activeId) return; // read again when it is opened
     const shown = editor?.text() ?? "";
     if (text === shown) return; // already showing it (e.g. a resolved conflict)
     await autoSnapshot(changedRoot, file, shown, "external");
@@ -888,6 +893,8 @@
 
   let manifestTimer: ReturnType<typeof setTimeout> | undefined;
   let manifestDirty = false;
+  /** The last manifest save, with its error or "". They run one at a time. */
+  let manifestSaving: Promise<string> = Promise.resolve("");
 
   /** Debounced manifest save, for edits made while typing (e.g. a synopsis). */
   function scheduleManifestSave() {
@@ -899,6 +906,7 @@
 
   async function flushManifest() {
     if (manifestDirty) await persistManifest();
+    else await manifestSaving;
   }
 
   // ---- Spellcheck -------------------------------------------------------------
@@ -935,25 +943,34 @@
     clearTimeout(manifestTimer);
     manifestDirty = false;
     if (!root || !manifest) return;
+    const [projectRoot, current] = [root, $state.snapshot(manifest)];
     manifestSave = { status: "saving", error: "" };
-    try {
-      await api.saveManifest(root, $state.snapshot(manifest));
-      contentRevision++;
-      savedAt = Date.now();
-      manifestSave = { status: manifestDirty ? "pending" : "saved", error: "" };
-    } catch (e) {
-      manifestSave = { status: "error", error: String(e) };
-      await message(String(e), { title: "Could not save project", kind: "error" });
-    }
+    const saving = manifestSaving.then(async () => {
+      const error = await api.saveManifest(projectRoot, current).then(
+        () => "",
+        (e) => String(e),
+      );
+      if (saving !== manifestSaving) return error; // a newer one is waiting
+      if (error) manifestSave = { status: "error", error };
+      else {
+        contentRevision++;
+        savedAt = Date.now();
+        manifestSave = { status: manifestDirty ? "pending" : "saved", error: "" };
+      }
+      return error;
+    });
+    manifestSaving = saving;
+    const error = await saving;
+    if (error) await message(error, { title: "Could not save project", kind: "error" });
   }
 
   // ---- Project & scene loading ---------------------------------------------
 
   /** Saves everything and returns to the welcome screen; the next launch starts there too. */
   async function closeProject() {
-    if (!root) return;
-    await flush();
+    if (!root || !(await savedOrAbandoned())) return;
     backUp(); // finishes in the background
+    saves.clear();
     cancelReview();
     reviews = null;
     localStorage.removeItem(LAST_PROJECT_KEY);
@@ -971,6 +988,7 @@
     exportPaths = {};
     plan = null;
     notesMounted = false;
+    manifestSave = { status: "saved", error: "" };
     lastReplace = null;
     backupError = backupStatus = "";
     await getCurrentWindow().setTitle("Talcum");
@@ -980,17 +998,12 @@
   async function openRequested() {
     // Not while a dialog, import or replacement is working on the open project: it stays
     // requested, and asking again retries.
-    if (importing || importBusy || exporting) {
+    if (importing || importBusy || exporting || locks) {
       notify("Finish what is open before opening another project.");
       return;
     }
     const path = await api.takeRequestedProject();
     if (!path || path === root) return;
-    await flush();
-    if (root && (pending || manifestDirty)) {
-      notify("Your latest changes could not be saved, so the other project was not opened.");
-      return;
-    }
     await loadProject(path);
   }
 
@@ -1005,12 +1018,41 @@
     }
   }
 
-  async function loadProject(path: string) {
-    await flush();
-    backUp(); // the project being left; finishes in the background
-    let project: api.Project;
+  /** Reads what is needed to show a project, leaving the open one as it is. */
+  async function readProject(path: string) {
+    const project = await api.openProject(path);
+    let history: Record<string, api.DayStats> = {};
+    let historyError = "";
     try {
-      project = await api.openProject(path);
+      history = (await api.readHistory(project.root)).days;
+    } catch (e) {
+      historyError = String(e);
+      await message(`Words written won't be recorded until this is fixed.\n\n${e}`, {
+        title: "Could not read writing history",
+        kind: "warning",
+      });
+    }
+    let reviewsError = "";
+    const reviews = await api.readReviews(project.root).catch((e) => {
+      reviewsError = `Earlier reviews could not be read, so new ones can't be saved: ${e}`;
+      return null;
+    });
+    return { project, history, historyError, reviews, reviewsError };
+  }
+
+  async function loadProject(path: string) {
+    if (!(await savedOrAbandoned())) return;
+    backUp(); // the project being left; finishes in the background
+    let loaded: Awaited<ReturnType<typeof readProject>>;
+    try {
+      locks++;
+      try {
+        await tick();
+        loaded = await readProject(path);
+        await saves.flush(); // so that nothing is still being saved
+      } finally {
+        locks--;
+      }
     } catch (e) {
       if (api.isBackup(e)) {
         const restore = await ask(
@@ -1023,29 +1065,18 @@
       }
       localStorage.removeItem(LAST_PROJECT_KEY);
       await message(String(e), { title: "Could not open project", kind: "error" });
+      if (root) focusEditor(); // it lost focus while locked
       return;
     }
-    try {
-      history = (await api.readHistory(project.root)).days;
-      historyError = "";
-    } catch (e) {
-      history = {};
-      historyError = String(e);
-      await message(`Words written won't be recorded until this is fixed.\n\n${e}`, {
-        title: "Could not read writing history",
-        kind: "warning",
-      });
-    }
+    const { project } = loaded;
+    ({ history, historyError, reviews, reviewsError } = loaded);
     cancelReview();
     reviewFailure = null;
-    reviewsError = "";
-    reviews = await api.readReviews(project.root).catch((e) => {
-      reviewsError = `Earlier reviews could not be read, so new ones can't be saved: ${e}`;
-      return null;
-    });
     project.manifest.settings = normalize(project.manifest.settings);
+    saves.clear(); // only what the user chose to go on without
     root = project.root;
     manifest = project.manifest;
+    activeId = null; // a copy of the project has the same ids, but the editor still shows the old text
     counts = project.wordCounts;
     folded = loadFolded(project.root);
     tabs = [];
@@ -1063,7 +1094,6 @@
     await refreshNotes().catch((e) => console.warn("notes:", e));
     await activateSpellcheck();
     await api.watchProject(project.root).catch((e) => console.warn("watch:", e));
-    activeId = null;
     showGoals = false;
     showSettings = false;
     showTrash = false;
@@ -1072,7 +1102,7 @@
     exportPaths = {};
     plan = null;
     notesMounted = false;
-    noteSave = manifestSave = { status: "saved", error: "" };
+    manifestSave = { status: "saved", error: "" };
     savedAt = null;
     backupError = backupStatus = "";
     lastReplace = null;
@@ -1146,10 +1176,13 @@
     await flush();
     const found = findScene(id);
     if (!found || current !== selection) return;
-    const text = await api.readScene(root, found.scene.file);
+    const { file } = found.scene;
+    // Text that could not be saved comes first. The file isn't read then, which would hide a conflict.
+    const text = saves.text(root, file) ?? (await api.readScene(root, file));
     if (current !== selection) return;
     activeId = id;
     editor?.load(id, text, plan === null);
+    counts[file] = countWords(text); // may have changed on disk unnoticed
     if (plan === null) arrive();
   }
 
@@ -1390,14 +1423,15 @@
 
   async function addChapter() {
     if (!root || !manifest) return;
+    const { chapters } = manifest;
     const scene = await api.newScene(root, "Scene 1");
-    manifest.chapters.push({
-      id: await api.generateId(),
-      title: `Chapter ${manifest.chapters.length + 1}`,
-      scenes: [scene],
+    const id = await api.generateId();
+    // A sketch may have this title: links to it must not end up here.
+    await keepLinks(async () => {
+      chapters.push({ id, title: `Chapter ${chapters.length + 1}`, scenes: [scene] });
+      counts[scene.file] = 0;
+      await persistManifest();
     });
-    counts[scene.file] = 0;
-    await persistManifest();
     await selectScene(scene.id);
   }
 
@@ -1517,31 +1551,42 @@
     });
   }
 
+  /** Moves scenes to the trash and out of the manifest, one by one: if one fails, the others are still right. */
   async function trash(sceneIds: string[]) {
     if (!root || !manifest) return;
+    const projectRoot = root;
     const wasActive = activeId !== null && sceneIds.includes(activeId);
     await flush();
+    // Before any is removed, so that restoring puts them back in this order.
+    const places = sceneIds.map(findScene).filter((p) => p !== null);
+    if (places.some((p) => saves.text(projectRoot, p.scene.file) !== undefined)) {
+      throw new Error("The latest changes could not be saved, so nothing was moved to the trash.");
+    }
     await closeTabs(sceneIds, true);
-    for (const id of sceneIds) {
-      const found = findScene(id);
-      if (!found) continue;
-      await api.trashScene(root, found.scene.file, {
-        scene: $state.snapshot(found.scene),
-        chapterId: found.chapter.id,
-        chapterTitle: found.chapter.title,
-        chapterIndex: Math.max(found.ci, 0), // sketches go by their id
-        sceneIndex: found.si,
-      });
-      delete counts[found.scene.file];
-      editor?.forget(id);
+    try {
+      for (const { ci, si, chapter, scene } of places) {
+        await api.trashScene(projectRoot, scene.file, {
+          scene: $state.snapshot(scene),
+          chapterId: chapter.id,
+          chapterTitle: chapter.title,
+          chapterIndex: Math.max(ci, 0), // sketches go by their id
+          sceneIndex: si,
+        });
+        const { scenes } = chapter;
+        scenes.splice(scenes.findIndex((s) => s.id === scene.id), 1);
+        delete counts[scene.file];
+        editor?.forget(scene.id);
+      }
+    } finally {
+      await persistManifest();
     }
-    if (wasActive && !activeId) {
-      const next = allScenes.find((s) => !sceneIds.includes(s.id));
-      if (next) await selectScene(next.id);
-    }
+    if (wasActive && !activeId && allScenes.length) await selectScene(allScenes[0].id);
   }
 
-  /** Moves a trash item back: a note to its folder, a scene where it was, anything else as a new scene. */
+  /**
+   * Moves a trash item back: a note to its folder, a scene where it was, anything else as a new scene.
+   * Not through `keepLinks`: trashing left the links alone, so they find it again as they are.
+   */
   async function restoreFromTrash(item: api.TrashItem) {
     if (!root || !manifest) return;
     await flush();
@@ -1587,12 +1632,9 @@
   }
 
   async function deleteScene(ci: number, si: number) {
-    const { scenes } = groupAt(manifest!, ci);
-    const scene = scenes[si];
+    const scene = groupAt(manifest!, ci).scenes[si];
     if (!(await ask(`Move “${scene.title}” to the project trash?`, { kind: "warning" }))) return;
     await trash([scene.id]);
-    scenes.splice(si, 1);
-    await persistManifest();
   }
 
   async function deleteChapter(ci: number) {
@@ -1615,10 +1657,7 @@
     export: () => (showExport ? !exporting && (showExport = false) : openExport()),
     close: closeProject,
     sketch: () => !replacing && addSketch(),
-    save: () => {
-      if (manifestSave.status === "error") manifestDirty = true; // try again
-      flush();
-    },
+    save: saveAll,
     snapshot: takeSnapshot,
     snapshots: toggleSnapshots,
     search: openSearch,
@@ -1637,11 +1676,22 @@
     focus: () => (focusMode = !focusMode),
   };
 
+  let reporting = false;
+
+  /** Reports what no one else did, such as a scene that can't be read or moved; one at a time. */
+  async function onUnhandled({ reason }: PromiseRejectionEvent) {
+    if (reporting) return;
+    reporting = true;
+    const text = reason instanceof Error ? reason.message : String(reason);
+    await message(text, { title: "Something went wrong", kind: "error" }).catch(() => {});
+    reporting = false;
+  }
+
   function onKeydown(e: KeyboardEvent) {
     const id = matchShortcut(e);
     if (!id) return;
     e.preventDefault();
-    shortcutActions[id]();
+    if (!locks) shortcutActions[id]();
   }
 
   // Apply appearance settings whenever they change (defaults on the welcome screen).
@@ -1651,6 +1701,11 @@
       editor?.refresh();
       notes?.refresh();
     });
+  });
+
+  // The dialogs too, which are outside the page's own element.
+  $effect(() => {
+    document.body.inert = locks > 0;
   });
 
   onMount(() => {
@@ -1672,8 +1727,17 @@
     });
     const unlistenOpen = api.onOpenProject(() => (opening = opening.catch(() => {}).then(openRequested)));
     // Make sure the last keystrokes hit the disk before the window closes.
-    const unlisten = getCurrentWindow().onCloseRequested(async () => {
-      await flush();
+    const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
+      if (restoring) {
+        const leave = await ask("A backup is being restored. If you close Talcum now, only some scenes may be restored.", {
+          title: "Restoring a backup",
+          kind: "warning",
+          okLabel: "Close anyway",
+          cancelLabel: "Keep restoring",
+        });
+        if (!leave) return event.preventDefault();
+      }
+      if (!(await savedOrAbandoned())) return event.preventDefault();
       await Promise.race([backUp(), new Promise((done) => setTimeout(done, CLOSE_BACKUP_MS))]);
     });
     // Roll "today" over at midnight even if nothing is typed.
@@ -1695,6 +1759,7 @@
 <!-- A file dropped anywhere but on the text must not make the webview open it in place of Talcum. -->
 <svelte:window
   onkeydown={onKeydown}
+  onunhandledrejection={onUnhandled}
   onblur={() => flush()}
   ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
   ondrop={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
@@ -1884,6 +1949,8 @@
               openNote = file;
               arrive();
             }}
+            {saves}
+            onChange={saveSoon}
             onEdited={keep}
             onRenamed={(from, to) => {
               if (openNote === from) openNote = to;
@@ -1891,12 +1958,6 @@
               setTabs(tabs.map((t) => (t.key === from ? { key: to, temporary: false } : t)));
             }}
             onGone={(file) => closeTabs([file], true)}
-            onSaveState={(state) => {
-              noteSave = state;
-              if (state.status !== "saved") return;
-              contentRevision++;
-              savedAt = Date.now();
-            }}
             onNotify={notify}
             onClose={closePlan}
           />

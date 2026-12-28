@@ -1,6 +1,6 @@
 [package]
 name = "talcum"
-version = "0.9.3"
+version = "0.9.4"
 description = "A markdown editor for long-form writing"
 authors = ["Sean Sawyer"]
 edition = "2024"
